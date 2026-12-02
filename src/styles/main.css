@@ -1,0 +1,32 @@
+html,
+body {
+  margin: 0;
+  padding: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans SC', sans-serif;
+  font-size: 14px;
+}
+
+.header-row {
+  background: linear-gradient(180deg, #1e5799 0%, #2989d8 50%, #207cca 51%, #7db9e8 100%) !important;
+}
+
+.card-color {
+  background: #000337 !important;
+  border: 1px solid #4cbaff !important;
+  box-shadow: inset 0 0 32px 0 rgba(131, 218, 255, 0.3) !important;
+}
+
+.header-bar {
+  background: #000337 !important;
+  box-shadow: inset 0 0 32px 0 rgba(131, 218, 255, 0.3) !important;
+}
+
+.leaflet-pane,
+.leaflet-top,
+.leaflet-bottom {
+  z-index: 400;
+}
+
+.leaflet-container {
+  z-index: 1;
+}
