@@ -1,7 +1,7 @@
 <template>
   <v-container fluid class="pa-4">
-    <v-row>
-      <v-col cols="12" md="3" lg="3">
+    <div class="history-layout">
+      <div class="history-sidebar">
         <v-card class="pa-4">
           <v-form ref="formRef" @submit.prevent="queryHistory">
             <v-select
@@ -11,6 +11,7 @@
               item-value="value"
               :label="t('historyData.form.stationName')"
               :rules="[(v) => Boolean(v) || t('historyData.stationNameRequire')]"
+              density="compact"
               class="mb-2"
               @update:model-value="onStationChange"
             />
@@ -22,6 +23,7 @@
               item-value="value"
               :label="t('historyData.form.dataType')"
               :rules="[(v) => Boolean(v) || t('historyData.typeRequire')]"
+              density="compact"
               class="mb-2"
             />
 
@@ -39,6 +41,7 @@
               type="datetime-local"
               :label="t('historyData.form.startTime')"
               :rules="[(v) => Boolean(v) || t('datetimePicker.start_error')]"
+              density="compact"
               class="mb-2"
             />
 
@@ -47,6 +50,7 @@
               type="datetime-local"
               :label="t('historyData.form.endTime')"
               :rules="[(v) => Boolean(v) || t('datetimePicker.end_error')]"
+              density="compact"
               class="mb-2"
             />
 
@@ -84,9 +88,9 @@
             </div>
           </v-form>
         </v-card>
-      </v-col>
+      </div>
 
-      <v-col cols="12" md="9" lg="9">
+      <div class="history-chart">
         <v-card class="pa-4 chart-panel" :loading="loading">
           <div v-if="hasQueried" class="mb-4">
             <div class="d-flex align-center justify-space-between flex-wrap ga-2 mb-2">
@@ -135,8 +139,8 @@
             enable-zoom
           />
         </v-card>
-      </v-col>
-    </v-row>
+      </div>
+    </div>
   </v-container>
 </template>
 
@@ -338,6 +342,34 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.history-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.history-sidebar {
+  width: 100%;
+}
+
+.history-chart {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+@media (min-width: 960px) {
+  .history-layout {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+
+  .history-sidebar {
+    flex: 0 0 300px;
+    width: 300px;
+    max-width: 300px;
+  }
+}
+
 .chart-panel {
   min-height: 580px;
 }

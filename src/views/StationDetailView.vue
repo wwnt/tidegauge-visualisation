@@ -14,10 +14,29 @@
       </v-chip>
     </div>
 
-    <div ref="mapRef" class="map-canvas" />
+    <div ref="mapRef" :class="['map-canvas', { 'picking-location': isCreating }]" />
 
     <div class="panel-overlay">
       <v-card class="panel-card overflow-y-auto pa-4" elevation="6" rounded="lg">
+        <template v-if="!isCreating && !selectedStation">
+          <div class="d-flex flex-column align-center text-center py-4 ga-3">
+            <v-icon size="40" color="primary">mdi-map-marker-radius-outline</v-icon>
+            <div class="text-body-2 text-medium-emphasis">
+              {{ t('stationDetail.emptyHint') }}
+            </div>
+            <v-btn
+              v-if="auth.isAdmin"
+              color="primary"
+              prepend-icon="mdi-plus"
+              size="small"
+              @click="startCreateStation"
+            >
+              {{ t('stationDetail.btn.new') }}
+            </v-btn>
+          </div>
+        </template>
+
+        <template v-else>
         <div class="d-flex align-center justify-space-between mb-3">
           <div class="d-flex align-center ga-2">
             <span class="text-subtitle-1 font-weight-bold">
@@ -202,6 +221,7 @@
             />
           </div>
         </template>
+        </template>
       </v-card>
     </div>
   </div>
@@ -365,7 +385,6 @@ function handleMapPickClick(ev: L.LeafletMouseEvent): void {
     });
   }
   pickingMapLocation.value = false;
-  leafMap.off('click', handleMapPickClick);
 }
 
 function startCreateStation(): void {
@@ -458,14 +477,17 @@ async function loadStationItems(stationId: string): Promise<void> {
 }
 
 async function submitStation(): Promise<void> {
+  if (!isCreating.value && !form.value.id) return;
   const valid = await formRef.value?.validate();
   if (!valid?.valid) return;
 
+  const wasCreating = isCreating.value;
+  const createdIdentifier = form.value.identifier.trim();
   saving.value = true;
   try {
     const payload = {
-      id: isCreating.value ? undefined : form.value.id,
-      identifier: form.value.identifier.trim(),
+      id: wasCreating ? undefined : form.value.id,
+      identifier: createdIdentifier,
       name: form.value.name.trim(),
       location: {
         name: form.value.location.trim(),
@@ -479,7 +501,7 @@ async function submitStation(): Promise<void> {
     const res = await editStationApi(payload);
     if (res !== 'ok') {
       notify.toast(
-        isCreating.value ? t('stationDetail.tips.newFail') : t('stationDetail.tips.editFail'),
+        wasCreating ? t('stationDetail.tips.newFail') : t('stationDetail.tips.editFail'),
         'error',
       );
       return;
@@ -489,16 +511,24 @@ async function submitStation(): Promise<void> {
     removeNewMarker();
     await stationStore.fetchStations();
     syncMarkers();
-    if (isCreating.value) {
-      resetForm();
-      isCreating.value = false;
+    if (wasCreating) {
+      const created = stationStore.stations.find((s) => s.identifier === createdIdentifier);
+      if (created) {
+        await selectStation(created, true);
+        if (route.params.id !== created.id) {
+          router.replace(`/stationDetail/${created.id}`);
+        }
+      } else {
+        resetForm();
+        isCreating.value = false;
+      }
     }
   } catch (err) {
     if (err instanceof ApiError && err.status === 409) {
       notify.toast(t('stationDetail.tips.identifierExists'), 'error');
     } else {
       notify.toast(
-        isCreating.value ? t('stationDetail.tips.newFail') : t('stationDetail.tips.editFail'),
+        wasCreating ? t('stationDetail.tips.newFail') : t('stationDetail.tips.editFail'),
         'error',
       );
     }
@@ -565,6 +595,9 @@ function syncMarkers(): void {
       marker.on('click', () => {
         if (selectedStationId.value !== station.id) {
           selectStation(station);
+          if (route.params.id !== station.id) {
+            router.replace(`/stationDetail/${station.id}`);
+          }
         }
       });
       markerMap.set(station.id, marker);
@@ -629,6 +662,33 @@ watch(
   { deep: true },
 );
 
+watch(
+  () => route.params.id,
+  async (newParam) => {
+    const paramId = String(newParam || 'new');
+    if (paramId === 'new') {
+      if (selectedStationId.value !== null || isCreating.value) {
+        removeNewMarker();
+        isCreating.value = false;
+        selectedStationId.value = null;
+        sensorItems.value = [];
+        selectedItemNames.value = [];
+        liveSeries.value = {};
+        stationIntervals.value = [];
+        unsubscribeLiveData();
+        resetForm();
+      }
+      return;
+    }
+    if (paramId !== selectedStationId.value) {
+      const target = stationStore.stationById.get(paramId);
+      if (target) {
+        await selectStation(target, true);
+      }
+    }
+  },
+);
+
 onMounted(async () => {
   if (mapRef.value) {
     leafMap = L.map(mapRef.value, {
@@ -651,11 +711,7 @@ onMounted(async () => {
   syncMarkers();
 
   const paramId = String(route.params.id || 'new');
-  if (paramId === 'new') {
-    if (auth.isAdmin) {
-      isCreating.value = true;
-    }
-  } else {
+  if (paramId !== 'new') {
     const target = stationStore.stationById.get(paramId);
     if (target) {
       await selectStation(target, true);
@@ -677,13 +733,19 @@ onBeforeUnmount(() => {
 <style scoped>
 .station-detail-page {
   position: relative;
-  height: calc(100vh - 96px);
+  height: calc(100vh - var(--v-layout-top, 88px));
+  height: calc(100dvh - var(--v-layout-top, 88px));
   width: 100%;
 }
 
 .map-canvas {
   height: 100%;
   width: 100%;
+}
+
+.map-canvas.picking-location,
+.map-canvas.picking-location.leaflet-grab {
+  cursor: crosshair;
 }
 
 .new-btn-overlay {

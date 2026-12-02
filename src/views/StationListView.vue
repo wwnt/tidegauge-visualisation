@@ -219,7 +219,8 @@ onBeforeUnmount(() => {
 <style scoped>
 .station-map-page {
   position: relative;
-  height: calc(100vh - 96px);
+  height: calc(100vh - var(--v-layout-top, 88px));
+  height: calc(100dvh - var(--v-layout-top, 88px));
   width: 100%;
 }
 

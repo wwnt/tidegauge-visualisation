@@ -106,6 +106,7 @@ export default {
     latlngInvalid: '坐标格式应为 "纬度,经度"',
     ip: 'IP地址',
     clickMapToPick: '请在地图上点击选择新站点位置',
+    emptyHint: '请在地图上点击站点查看详情',
     btn: {
       new: '新建',
       cancel: '取消',

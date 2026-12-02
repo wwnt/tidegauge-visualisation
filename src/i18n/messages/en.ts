@@ -106,6 +106,7 @@ export default {
     latlngInvalid: 'Coordinates must be formatted as "lat,lng"',
     ip: 'IP Address',
     clickMapToPick: 'Click on the map to place the new station',
+    emptyHint: 'Select a station on the map to view details',
     btn: {
       new: 'New',
       cancel: 'Cancel',

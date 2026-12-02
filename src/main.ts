@@ -1,10 +1,10 @@
 import { createApp } from 'vue';
 import { createPinia } from 'pinia';
 import 'leaflet/dist/leaflet.css';
-import '@/styles/main.css';
 import App from './App.vue';
 import router from './router';
 import vuetify from './plugins/vuetify';
+import '@/styles/main.css';
 import i18n from './i18n';
 import { registerUnauthorizedHandler } from './api/http';
 import { useAuthStore } from './stores/auth';
