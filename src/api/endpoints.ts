@@ -37,10 +37,6 @@ export async function loginApi(username: string, password: string): Promise<Logi
   return data;
 }
 
-export async function logoutApi(refreshToken: string): Promise<void> {
-  await http.post('auth/logout', refreshToken ? { refresh_token: refreshToken } : {});
-}
-
 export async function applyAccountApi(payload: {
   username: string;
   email: string;

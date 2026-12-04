@@ -1,11 +1,10 @@
 import { computed, ref } from 'vue';
 import { defineStore } from 'pinia';
-import { getUserInfoApi, loginApi, logoutApi } from '@/api/endpoints';
+import { getUserInfoApi, loginApi } from '@/api/endpoints';
 import { Role, type UserInfo } from '@/types/api';
 
 export const useAuthStore = defineStore('auth', () => {
   const token = ref<string>(localStorage.getItem('token') || '');
-  const refreshToken = ref<string>(localStorage.getItem('refresh_token') || '');
   const user = ref<UserInfo | null>(null);
   const loaded = ref(false);
   let inflightUserFetch: Promise<UserInfo> | null = null;
@@ -19,13 +18,7 @@ export const useAuthStore = defineStore('auth', () => {
   async function login(username: string, password: string): Promise<void> {
     const res = await loginApi(username, password);
     token.value = res.access_token;
-    refreshToken.value = res.refresh_token || '';
     localStorage.setItem('token', token.value);
-    if (refreshToken.value) {
-      localStorage.setItem('refresh_token', refreshToken.value);
-    } else {
-      localStorage.removeItem('refresh_token');
-    }
     localStorage.setItem('username', username);
     loaded.value = false;
     await fetchUserInfo(true);
@@ -59,7 +52,6 @@ export const useAuthStore = defineStore('auth', () => {
 
   function clearSession(): void {
     token.value = '';
-    refreshToken.value = '';
     user.value = null;
     loaded.value = false;
     localStorage.removeItem('token');
@@ -69,22 +61,12 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.removeItem('live_camera');
   }
 
-  async function logout(): Promise<void> {
-    const currentRefresh = refreshToken.value;
-    try {
-      if (token.value) {
-        await logoutApi(currentRefresh);
-      }
-    } catch {
-      // Clear local session even if server-side logout fails or token already expired.
-    } finally {
-      clearSession();
-    }
+  function logout(): void {
+    clearSession();
   }
 
   return {
     token,
-    refreshToken,
     user,
     loaded,
     isAuthenticated,

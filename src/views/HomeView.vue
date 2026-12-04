@@ -266,9 +266,9 @@ async function saveAccount(): Promise<void> {
   }
 }
 
-async function handleLogout(): Promise<void> {
+function handleLogout(): void {
   stationStore.reset();
-  await auth.logout();
+  auth.logout();
   router.replace('/login');
 }
 </script>

@@ -1,9 +1,5 @@
 export default {
   login: {
-    authorizationTitle: 'Valorizamos a sua privacidade',
-    authorizationInfo:
-      'Ao clicar em "Aceitar todos os cookies", concorda com o armazenamento de cookies no seu dispositivo para autenticação do utilizador e dados em tempo real.',
-    agree: 'Aceitar todos os cookies',
     invalidCredentials: 'Nome de utilizador ou palavra-passe inválidos',
   },
   systemName: 'Sistema de gestão de estações maregráficas',

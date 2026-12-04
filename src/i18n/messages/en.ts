@@ -1,9 +1,5 @@
 export default {
   login: {
-    authorizationTitle: 'We value your privacy',
-    authorizationInfo:
-      'By clicking "Accept All Cookies", you agree to the storing of cookies on your device to verify user identity and obtain real-time data.',
-    agree: 'Accept All Cookies',
     invalidCredentials: 'Invalid username or password',
   },
   systemName: 'Tidegauge Management System',

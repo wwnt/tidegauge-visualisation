@@ -58,24 +58,11 @@
         </v-btn>
       </v-form>
     </v-card>
-
-    <v-dialog v-model="showPrivacyDialog" max-width="420" persistent>
-      <v-card>
-        <v-card-title>{{ t('login.authorizationTitle') }}</v-card-title>
-        <v-card-text>{{ t('login.authorizationInfo') }}</v-card-text>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn color="success" variant="flat" @click="acceptPrivacy">
-            {{ t('login.agree') }}
-          </v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
   </v-container>
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useLocale } from 'vuetify';
@@ -95,25 +82,11 @@ const notify = useNotifyStore();
 const formRef = ref<VForm | null>(null);
 const showPassword = ref(false);
 const submitting = ref(false);
-const showPrivacyDialog = ref(false);
 
 const form = ref({
   username: localStorage.getItem('username') || '',
   password: '',
 });
-
-onMounted(() => {
-  const accepted =
-    localStorage.getItem('privacyAccepted') === 'true' ||
-    localStorage.getItem('unauthorized') === 'false';
-  showPrivacyDialog.value = !accepted;
-});
-
-function acceptPrivacy(): void {
-  showPrivacyDialog.value = false;
-  localStorage.setItem('privacyAccepted', 'true');
-  localStorage.setItem('unauthorized', 'false');
-}
 
 function changeLocale(code: LocaleCode): void {
   locale.value = code;
