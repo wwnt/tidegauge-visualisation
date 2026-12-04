@@ -1,10 +1,17 @@
 import 'vuetify/styles';
-import '@mdi/font/css/materialdesignicons.css';
 import { createVuetify } from 'vuetify';
 import { en, pt, zhHans } from 'vuetify/locale';
 import { detectInitialLocale } from '@/i18n';
+import { appMdiSvgSet, mdiSvgAliases } from './icons';
 
 export const vuetify = createVuetify({
+  icons: {
+    defaultSet: 'mdi',
+    aliases: mdiSvgAliases,
+    sets: {
+      mdi: appMdiSvgSet,
+    },
+  },
   locale: {
     locale: detectInitialLocale(),
     fallback: 'en',

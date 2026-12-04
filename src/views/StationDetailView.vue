@@ -17,7 +17,7 @@
     <div ref="mapRef" :class="['map-canvas', { 'picking-location': isCreating }]" />
 
     <div class="panel-overlay">
-      <v-card class="panel-card overflow-y-auto pa-4" elevation="6" rounded="lg">
+      <v-card class="panel-card overflow-y-auto pa-4" elevation="4" rounded="lg">
         <template v-if="!isCreating && !selectedStation">
           <div class="d-flex flex-column align-center text-center py-4 ga-3">
             <v-icon size="40" color="primary">mdi-map-marker-radius-outline</v-icon>
@@ -168,6 +168,7 @@
               :range-end="intervalWindowEnd"
               :loading="loadingIntervals"
               :title="t('message.stationConnection')"
+              :rate-label="t('intervals.onlineRate')"
             />
           </div>
 
@@ -236,11 +237,13 @@ import type { VForm } from 'vuetify/components';
 import mapConfig, { mapboxTileUrl } from '@/config/map';
 import commonConfig from '@/config/common';
 import {
+  createStationApi,
   delStationApi,
-  editStationApi,
+  isRequestCanceled,
   listItemsApi,
   listPermissionsApi,
   listStatusIntervalsApi,
+  updateStationApi,
 } from '@/api/endpoints';
 import { ApiError } from '@/api/http';
 import { ManagedWebSocket } from '@/api/ws';
@@ -296,6 +299,10 @@ let leafMap: L.Map | null = null;
 let newMarker: L.Marker | null = null;
 const markerMap = new Map<string, L.Marker>();
 let dataWs: ManagedWebSocket<DataWsMessage> | null = null;
+let itemsController: AbortController | null = null;
+let intervalsController: AbortController | null = null;
+let itemsReqSeq = 0;
+let intervalsReqSeq = 0;
 
 const onlineIcon = L.icon({ iconUrl: './tidegauge.png', iconSize: [25, 27] });
 const offlineIcon = L.icon({ iconUrl: './tidegauge-offline.png', iconSize: [25, 27] });
@@ -388,6 +395,13 @@ function handleMapPickClick(ev: L.LeafletMouseEvent): void {
 }
 
 function startCreateStation(): void {
+  itemsController?.abort();
+  itemsController = null;
+  itemsReqSeq += 1;
+  intervalsController?.abort();
+  intervalsController = null;
+  intervalsReqSeq += 1;
+  loadingIntervals.value = false;
   isCreating.value = true;
   selectedStationId.value = null;
   sensorItems.value = [];
@@ -422,21 +436,36 @@ function subscribeLiveData(stationId: string, itemNames: string[]): void {
 
 async function loadStationIntervals(): Promise<void> {
   if (!selectedStationId.value) return;
+  intervalsController?.abort();
+  const controller = new AbortController();
+  intervalsController = controller;
+  const seq = ++intervalsReqSeq;
+  const stationId = selectedStationId.value;
+
   loadingIntervals.value = true;
   const now = Date.now();
   const span = intervalRange.value === '7d' ? 7 * 86400_000 : 86400_000;
   intervalWindowEnd.value = now;
   intervalWindowStart.value = now - span;
   try {
-    stationIntervals.value = await listStatusIntervalsApi({
-      station_id: selectedStationId.value,
-      start: intervalWindowStart.value,
-      end: intervalWindowEnd.value,
-    });
-  } catch {
+    const ivs = await listStatusIntervalsApi(
+      {
+        station_id: stationId,
+        start: intervalWindowStart.value,
+        end: intervalWindowEnd.value,
+      },
+      controller.signal,
+    );
+    if (seq !== intervalsReqSeq) return;
+    stationIntervals.value = ivs;
+  } catch (err) {
+    if (isRequestCanceled(err) || seq !== intervalsReqSeq) return;
     stationIntervals.value = [];
   } finally {
-    loadingIntervals.value = false;
+    if (seq === intervalsReqSeq) {
+      loadingIntervals.value = false;
+      if (intervalsController === controller) intervalsController = null;
+    }
   }
 }
 
@@ -458,10 +487,17 @@ async function selectStation(station: Station, pan = false): Promise<void> {
 }
 
 async function loadStationItems(stationId: string): Promise<void> {
+  itemsController?.abort();
+  const controller = new AbortController();
+  itemsController = controller;
+  const seq = ++itemsReqSeq;
+
   try {
-    const allItems = (await listItemsApi(stationId)).filter((it) => it.available);
+    const allItems = (await listItemsApi(stationId, controller.signal)).filter((it) => it.available);
+    if (seq !== itemsReqSeq) return;
     if (!auth.isAdmin) {
-      const perms = await listPermissionsApi();
+      const perms = await listPermissionsApi(undefined, controller.signal);
+      if (seq !== itemsReqSeq) return;
       const allowed = new Set(perms[stationId] || []);
       sensorItems.value = allItems.filter((it) => allowed.has(it.name));
     } else {
@@ -471,8 +507,11 @@ async function loadStationItems(stationId: string): Promise<void> {
       stationId,
       sensorItems.value.map((it) => it.name),
     );
-  } catch {
+  } catch (err) {
+    if (isRequestCanceled(err) || seq !== itemsReqSeq) return;
     sensorItems.value = [];
+  } finally {
+    if (itemsController === controller) itemsController = null;
   }
 }
 
@@ -482,12 +521,10 @@ async function submitStation(): Promise<void> {
   if (!valid?.valid) return;
 
   const wasCreating = isCreating.value;
-  const createdIdentifier = form.value.identifier.trim();
   saving.value = true;
   try {
     const payload = {
-      id: wasCreating ? undefined : form.value.id,
-      identifier: createdIdentifier,
+      identifier: form.value.identifier.trim(),
       name: form.value.name.trim(),
       location: {
         name: form.value.location.trim(),
@@ -498,33 +535,23 @@ async function submitStation(): Promise<void> {
         contact: form.value.contact.trim(),
       },
     };
-    const res = await editStationApi(payload);
-    if (res !== 'ok') {
-      notify.toast(
-        wasCreating ? t('stationDetail.tips.newFail') : t('stationDetail.tips.editFail'),
-        'error',
-      );
-      return;
-    }
+    const saved = wasCreating
+      ? await createStationApi(payload)
+      : await updateStationApi(form.value.id, payload);
 
     notify.toast(t('stationDetail.tips.saveSuccess'), 'success');
     removeNewMarker();
     await stationStore.fetchStations();
     syncMarkers();
     if (wasCreating) {
-      const created = stationStore.stations.find((s) => s.identifier === createdIdentifier);
-      if (created) {
-        await selectStation(created, true);
-        if (route.params.id !== created.id) {
-          router.replace(`/stationDetail/${created.id}`);
-        }
-      } else {
-        resetForm();
-        isCreating.value = false;
+      const target = stationStore.stationById.get(saved.id) ?? saved;
+      await selectStation(target, true);
+      if (route.params.id !== saved.id) {
+        router.replace(`/stationDetail/${saved.id}`);
       }
     }
   } catch (err) {
-    if (err instanceof ApiError && err.status === 409) {
+    if (err instanceof ApiError && (err.code === 'station_identifier_exists' || err.status === 409)) {
       notify.toast(t('stationDetail.tips.identifierExists'), 'error');
     } else {
       notify.toast(
@@ -556,21 +583,17 @@ async function confirmDeleteStation(): Promise<void> {
   }
 
   try {
-    const res = await delStationApi(station.id);
-    if (res === 'ok') {
-      notify.toast(t('stationDetail.tips.delSuccess'), 'success');
-      unsubscribeLiveData();
-      selectedStationId.value = null;
-      sensorItems.value = [];
-      selectedItemNames.value = [];
-      liveSeries.value = {};
-      resetForm();
-      await stationStore.fetchStations();
-      syncMarkers();
-      router.replace('/stationDetail/new');
-    } else {
-      notify.toast(t('stationDetail.tips.delFail'), 'error');
-    }
+    await delStationApi(station.id);
+    notify.toast(t('stationDetail.tips.delSuccess'), 'success');
+    unsubscribeLiveData();
+    selectedStationId.value = null;
+    sensorItems.value = [];
+    selectedItemNames.value = [];
+    liveSeries.value = {};
+    resetForm();
+    await stationStore.fetchStations();
+    syncMarkers();
+    router.replace('/stationDetail/new');
   } catch {
     notify.toast(t('stationDetail.tips.delFail'), 'error');
   }
@@ -720,6 +743,10 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  itemsController?.abort();
+  itemsController = null;
+  intervalsController?.abort();
+  intervalsController = null;
   unsubStatus();
   removeNewMarker();
   dataWs?.close();

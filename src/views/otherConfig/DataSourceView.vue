@@ -89,7 +89,12 @@
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { VForm } from 'vuetify/components';
-import { delUpstreamApi, editUpstreamApi, listUpstreamsApi } from '@/api/endpoints';
+import {
+  createUpstreamApi,
+  delUpstreamApi,
+  listUpstreamsApi,
+  updateUpstreamApi,
+} from '@/api/endpoints';
 import { useNotifyStore } from '@/stores/notify';
 import type { Upstream } from '@/types/api';
 
@@ -153,19 +158,22 @@ async function saveUpstream(): Promise<void> {
 
   saving.value = true;
   try {
-    const res = await editUpstreamApi({
-      id: form.value.id || undefined,
-      url: form.value.url.trim(),
-      username: form.value.username.trim(),
-      password: form.value.password,
-    });
-    if (res === 'ok') {
-      notify.toast(t('sensorConfig.tips.saveSuccess'), 'success');
-      dialog.value = false;
-      await fetchUpstreams();
+    if (form.value.id) {
+      await updateUpstreamApi(form.value.id, {
+        url: form.value.url.trim(),
+        username: form.value.username.trim(),
+        password: form.value.password || undefined,
+      });
     } else {
-      notify.toast(t('sensorConfig.tips.saveFail'), 'error');
+      await createUpstreamApi({
+        url: form.value.url.trim(),
+        username: form.value.username.trim(),
+        password: form.value.password,
+      });
     }
+    notify.toast(t('sensorConfig.tips.saveSuccess'), 'success');
+    dialog.value = false;
+    await fetchUpstreams();
   } catch {
     notify.toast(t('sensorConfig.tips.saveFail'), 'error');
   } finally {
@@ -182,13 +190,9 @@ async function confirmDeleteUpstream(item: Upstream): Promise<void> {
   if (!ok) return;
 
   try {
-    const res = await delUpstreamApi(item.id);
-    if (res === 'ok') {
-      notify.toast(t('dataSource.deleteSuccess'), 'success');
-      await fetchUpstreams();
-    } else {
-      notify.toast(t('dataSource.deleteFail'), 'error');
-    }
+    await delUpstreamApi(item.id);
+    notify.toast(t('dataSource.deleteSuccess'), 'success');
+    await fetchUpstreams();
   } catch {
     notify.toast(t('dataSource.deleteFail'), 'error');
   }

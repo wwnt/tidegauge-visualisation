@@ -114,6 +114,7 @@ import {
   getCameraLiveSnapshotApi,
   listCameraPermissionsApi,
 } from '@/api/endpoints';
+import { ApiError } from '@/api/http';
 import { useAuthStore } from '@/stores/auth';
 import { useStationStore } from '@/stores/station';
 import { useNotifyStore } from '@/stores/notify';
@@ -239,8 +240,12 @@ async function fetchSnapshots(): Promise<void> {
         isBlobUrl: false,
       }));
     }
-  } catch {
-    notify.toast(t('video.connect_error'), 'error');
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 403) {
+      notify.toast(t('stationDetail.tips.noAuth'), 'error');
+    } else {
+      notify.toast(t('video.connect_error'), 'error');
+    }
   } finally {
     loading.value = false;
   }

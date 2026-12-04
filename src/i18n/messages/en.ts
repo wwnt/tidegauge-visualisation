@@ -79,14 +79,17 @@ export default {
   },
   intervals: {
     title: 'Status Intervals',
+    sensorStatus: 'Sensor Status',
     last24h: 'Last 24h',
     last7d: 'Last 7d',
     uptimeRate: 'Uptime',
+    onlineRate: 'Online',
     normalTime: 'Normal',
     abnormalTime: 'Abnormal',
     offlineTime: 'Offline',
     noRecords: 'No status records in range',
     showBands: 'Overlay status bands',
+    bandsHint: 'Amber: sensor abnormal; Red: station offline (buffered data may be backfilled)',
   },
   stationList: {
     searchPlaceholder: 'Search by station name',

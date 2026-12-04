@@ -58,6 +58,13 @@ export function statusColor(status: StatusValue | string): string {
   }
 }
 
+export interface NormalizedStatusInterval {
+  status: StatusValue | string;
+  detail: string;
+  start: number;
+  end: number;
+}
+
 export interface UptimeStats {
   totalMs: number;
   normalMs: number;
@@ -67,24 +74,131 @@ export interface UptimeStats {
   normalPercent: number | null;
 }
 
+function statusPriority(status: string): number {
+  switch (status) {
+    case 'Disconnected':
+      return 3;
+    case 'Abnormal':
+      return 2;
+    case 'Normal':
+      return 1;
+    default:
+      return 0;
+  }
+}
+
+/**
+ * Clamp status intervals to [rangeStart, rangeEnd], resolve any overlapping segments
+ * deterministically by severity priority (Disconnected > Abnormal > Normal > other),
+ * and merge touching segments with identical status and detail.
+ */
+export function normalizeStatusIntervals(
+  intervals: StatusInterval[],
+  rangeStart?: number,
+  rangeEnd?: number,
+): NormalizedStatusInterval[] {
+  if (intervals.length === 0) return [];
+  const fallbackEnd = rangeEnd ?? Date.now();
+
+  const clamped: NormalizedStatusInterval[] = [];
+  for (const iv of intervals) {
+    const rawStart = iv.started_at;
+    const rawEnd = iv.ended_at && iv.ended_at > 0 ? iv.ended_at : fallbackEnd;
+    const start = rangeStart !== undefined ? Math.max(rawStart, rangeStart) : rawStart;
+    const end = rangeEnd !== undefined ? Math.min(rawEnd, rangeEnd) : rawEnd;
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
+    clamped.push({
+      status: iv.status,
+      detail: iv.detail || '',
+      start,
+      end,
+    });
+  }
+  if (clamped.length === 0) return [];
+
+  clamped.sort((a, b) => a.start - b.start || a.end - b.end);
+
+  const boundaries: number[] = [];
+  for (const iv of clamped) {
+    boundaries.push(iv.start, iv.end);
+  }
+  boundaries.sort((a, b) => a - b);
+
+  const uniquePoints: number[] = [];
+  for (const pt of boundaries) {
+    if (uniquePoints.length === 0 || uniquePoints[uniquePoints.length - 1] !== pt) {
+      uniquePoints.push(pt);
+    }
+  }
+
+  const result: NormalizedStatusInterval[] = [];
+  const active: NormalizedStatusInterval[] = [];
+  let nextIdx = 0;
+
+  for (let i = 0; i < uniquePoints.length - 1; i++) {
+    const segStart = uniquePoints[i];
+    const segEnd = uniquePoints[i + 1];
+    if (segEnd <= segStart) continue;
+
+    while (nextIdx < clamped.length && clamped[nextIdx].start <= segStart) {
+      if (clamped[nextIdx].end > segStart) {
+        active.push(clamped[nextIdx]);
+      }
+      nextIdx++;
+    }
+    for (let j = active.length - 1; j >= 0; j--) {
+      if (active[j].end <= segStart) {
+        active.splice(j, 1);
+      }
+    }
+    if (active.length === 0) continue;
+
+    let winner = active[0];
+    let bestPrio = statusPriority(winner.status);
+    for (let j = 1; j < active.length; j++) {
+      const cand = active[j];
+      const prio = statusPriority(cand.status);
+      if (prio > bestPrio || (prio === bestPrio && cand.start > winner.start)) {
+        winner = cand;
+        bestPrio = prio;
+      }
+    }
+
+    const prev = result[result.length - 1];
+    if (
+      prev &&
+      prev.end === segStart &&
+      prev.status === winner.status &&
+      prev.detail === winner.detail
+    ) {
+      prev.end = segEnd;
+    } else {
+      result.push({
+        status: winner.status,
+        detail: winner.detail,
+        start: segStart,
+        end: segEnd,
+      });
+    }
+  }
+
+  return result;
+}
+
 export function computeUptimeStats(
   intervals: StatusInterval[],
   rangeStart?: number,
   rangeEnd?: number,
 ): UptimeStats {
-  const now = rangeEnd ?? Date.now();
+  const normalized = normalizeStatusIntervals(intervals, rangeStart, rangeEnd);
   let normalMs = 0;
   let abnormalMs = 0;
   let disconnectedMs = 0;
   let otherMs = 0;
 
-  for (const iv of intervals) {
-    const rawStart = iv.started_at;
-    const rawEnd = iv.ended_at && iv.ended_at > 0 ? iv.ended_at : now;
-    const clampedStart = rangeStart !== undefined ? Math.max(rawStart, rangeStart) : rawStart;
-    const clampedEnd = rangeEnd !== undefined ? Math.min(rawEnd, rangeEnd) : rawEnd;
-    const dur = Math.max(0, clampedEnd - clampedStart);
-    if (dur === 0) continue;
+  for (const iv of normalized) {
+    const dur = iv.end - iv.start;
+    if (dur <= 0) continue;
 
     if (iv.status === 'Normal') {
       normalMs += dur;

@@ -18,9 +18,14 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import * as echarts from 'echarts';
-import 'echarts-gl';
+import { init, use, type ECharts, type EChartsCoreOption } from 'echarts/core';
+import { VisualMapComponent } from 'echarts/components';
+import { CanvasRenderer } from 'echarts/renderers';
+import { Bar3DChart } from 'echarts-gl/charts';
+import { GlobeComponent } from 'echarts-gl/components';
 import { getSeaHeightDataApi } from '@/api/endpoints';
+
+use([VisualMapComponent, CanvasRenderer, Bar3DChart, GlobeComponent]);
 
 const props = defineProps<{
   active: boolean;
@@ -30,7 +35,7 @@ const globeRef = ref<HTMLDivElement | null>(null);
 const autoRotate = ref(true);
 const showLabel = ref(false);
 
-let chart: echarts.ECharts | null = null;
+let chart: ECharts | null = null;
 let resizeObserver: ResizeObserver | null = null;
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let initialized = false;
@@ -54,7 +59,7 @@ async function fetchGlobeBars() {
 async function initGlobe(): Promise<void> {
   if (initialized || !globeRef.value) return;
   initialized = true;
-  chart = echarts.init(globeRef.value);
+  chart = init(globeRef.value);
   const data = await fetchGlobeBars();
 
   chart.setOption({
@@ -89,7 +94,7 @@ async function initGlobe(): Promise<void> {
         silent: true,
       },
     ],
-  } as echarts.EChartsOption);
+  } as EChartsCoreOption);
 
   resizeObserver = new ResizeObserver(() => {
     chart?.resize();

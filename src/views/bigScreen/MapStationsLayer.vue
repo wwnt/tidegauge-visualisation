@@ -105,7 +105,7 @@
     </div>
 
     <!-- Active IOC station live popup card -->
-    <v-card v-if="activeIocCard" class="ioc-card card-color pa-3" width="260" dark>
+    <v-card v-if="activeIocCard" class="ioc-card card-color pa-3" width="260" theme="dark">
       <div class="d-flex justify-space-between align-center mb-1">
         <span class="text-subtitle-1 font-weight-bold text-white">{{ activeIocCard.name }}</span>
         <v-btn icon="mdi-close" size="x-small" variant="text" color="white" @click="activeIocCard = null" />
@@ -141,7 +141,7 @@
               v-for="card in group"
               :key="`${card.stationName}-${card.itemName}`"
               class="card-color pa-3"
-              dark
+              theme="dark"
             >
               <div class="text-subtitle-2 font-weight-bold text-white mb-1 text-truncate">
                 {{ card.stationName }}: {{ card.itemName }}
@@ -291,6 +291,7 @@ const carouselCards = ref<CarouselCard[]>([]);
 const activeIocCard = ref<IocCardInfo | null>(null);
 
 let leafMap: L.Map | null = null;
+const canvasRenderer = L.canvas({ padding: 0.5 });
 const glossLayer = L.layerGroup();
 const iocLayer = L.layerGroup();
 const sonelLayer = L.layerGroup();
@@ -299,6 +300,7 @@ const customLayer = L.layerGroup();
 
 const glossMarkerMap = new Map<string, L.Marker>();
 const iocMarkerMap = new Map<string, L.Marker>();
+const iocIconCache = new Map<string, L.Icon>();
 let sonelLoaded = false;
 let psmslLoaded = false;
 
@@ -351,6 +353,33 @@ function iocIconUrl(value: number): string {
   if (value >= -5 && value < -2) return './m2.png';
   if (value >= -10 && value < -5) return './m4.png';
   return './m6.png';
+}
+
+function getIocIcon(value: number): L.Icon {
+  const url = iocIconUrl(value);
+  let icon = iocIconCache.get(url);
+  if (!icon) {
+    icon = L.icon({ iconUrl: url, iconSize: [28, 28] });
+    iocIconCache.set(url, icon);
+  }
+  return icon;
+}
+
+function sonelFillColor(flag: number | null): string {
+  switch (flag) {
+    case 1:
+      return '#2196F3';
+    case 2:
+      return '#FDD835';
+    case 3:
+      return '#AB47BC';
+    case 4:
+      return '#EF5350';
+    case 5:
+      return '#4CAF50';
+    default:
+      return '#EF5350';
+  }
 }
 
 function sonelIconUrl(flag: number | null): string {
@@ -467,7 +496,7 @@ async function loadIocStations(): Promise<void> {
     iocMarkerMap.clear();
     for (const item of list) {
       const marker = L.marker([item.value[1], item.value[0]], {
-        icon: L.icon({ iconUrl: iocIconUrl(item.value[2]), iconSize: [28, 28] }),
+        icon: getIocIcon(item.value[2]),
       });
       marker.on('click', () => {
         showIocStationCard(item.name);
@@ -488,8 +517,13 @@ async function loadSonelStations(): Promise<void> {
     sonelLayer.clearLayers();
     for (const st of list) {
       if (!st.sta_lat || !st.sta_lon) continue;
-      const marker = L.marker([st.sta_lat, st.sta_lon], {
-        icon: L.icon({ iconUrl: sonelIconUrl(st.sta_etat), iconSize: [22, 24] }),
+      const marker = L.circleMarker([st.sta_lat, st.sta_lon], {
+        renderer: canvasRenderer,
+        radius: 6,
+        color: '#ffffff',
+        weight: 1.5,
+        fillColor: sonelFillColor(st.sta_etat),
+        fillOpacity: 0.9,
       });
       marker.bindPopup(() => buildSonelPopup(st), { minWidth: 200 });
       marker.addTo(sonelLayer);
@@ -505,10 +539,16 @@ async function loadPsmslStations(): Promise<void> {
   try {
     const list = await getPsmslDataApi();
     psmslLayer.clearLayers();
-    const icon = L.icon({ iconUrl: './marker-blue.png', iconSize: [22, 24] });
     for (const st of list) {
       if (!st.Lat || !st.Lon) continue;
-      const marker = L.marker([st.Lat, st.Lon], { icon });
+      const marker = L.circleMarker([st.Lat, st.Lon], {
+        renderer: canvasRenderer,
+        radius: 5,
+        color: '#ffffff',
+        weight: 1,
+        fillColor: '#1976D2',
+        fillOpacity: 0.85,
+      });
       marker.bindPopup(() => buildPsmslPopup(st), { minWidth: 200 });
       marker.addTo(psmslLayer);
     }

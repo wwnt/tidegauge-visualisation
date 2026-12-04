@@ -79,14 +79,17 @@ export default {
   },
   intervals: {
     title: 'Intervalos de estado',
+    sensorStatus: 'Estado do sensor',
     last24h: 'Últimas 24h',
     last7d: 'Últimos 7d',
     uptimeRate: 'Disponibilidade',
+    onlineRate: 'Online',
     normalTime: 'Normal',
     abnormalTime: 'Anormal',
     offlineTime: 'Desligado',
     noRecords: 'Sem registos no período',
     showBands: 'Mostrar faixas de estado',
+    bandsHint: 'Laranja: sensor anormal; Vermelho: estação offline (dados em cache podem ser sincronizados)',
   },
   stationList: {
     searchPlaceholder: 'Pesquisar por nome da estação',

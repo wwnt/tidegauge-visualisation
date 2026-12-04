@@ -9,7 +9,7 @@
           :color="stats.normalPercent >= 99 ? 'success' : stats.normalPercent >= 90 ? 'warning' : 'error'"
           variant="tonal"
         >
-          {{ t('intervals.uptimeRate') }} {{ stats.normalPercent.toFixed(2) }}%
+          {{ rateLabel || t('intervals.uptimeRate') }} {{ stats.normalPercent.toFixed(2) }}%
         </v-chip>
       </div>
       <div class="d-flex align-center ga-3 text-caption text-medium-emphasis">
@@ -40,7 +40,7 @@
           <div
             v-bind="tipProps"
             class="timeline-segment"
-            :style="{ width: `${seg.percent}%`, backgroundColor: seg.bgColor }"
+            :style="seg.style"
           />
         </template>
         <div class="text-caption">
@@ -54,7 +54,10 @@
       </v-tooltip>
     </div>
 
-    <div v-if="segments.length > 0" class="d-flex justify-space-between text-caption text-medium-emphasis mt-1">
+    <div
+      v-if="showAxisLabels && segments.length > 0"
+      class="d-flex justify-space-between text-caption text-medium-emphasis mt-1"
+    >
       <span>{{ formatDateTime(effectiveStart) }}</span>
       <span>{{ formatDateTime(effectiveEnd) }}</span>
     </div>
@@ -65,22 +68,41 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { StatusInterval } from '@/types/api';
-import { computeUptimeStats, formatDateTime, formatDuration } from '@/utils/format';
+import {
+  computeUptimeStats,
+  formatDateTime,
+  formatDuration,
+  normalizeStatusIntervals,
+} from '@/utils/format';
 
-const props = defineProps<{
-  intervals: StatusInterval[];
-  rangeStart?: number;
-  rangeEnd?: number;
-  loading?: boolean;
-  title?: string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    intervals: StatusInterval[];
+    rangeStart?: number;
+    rangeEnd?: number;
+    loading?: boolean;
+    title?: string;
+    rateLabel?: string;
+    showAxisLabels?: boolean;
+  }>(),
+  {
+    loading: false,
+    showAxisLabels: true,
+  },
+);
 
 const { t } = useI18n();
 
 const effectiveEnd = computed(() => props.rangeEnd ?? Date.now());
 const effectiveStart = computed(() => {
   if (props.rangeStart !== undefined) return props.rangeStart;
-  if (props.intervals.length > 0) return props.intervals[0].started_at;
+  let minStart = Number.POSITIVE_INFINITY;
+  for (const iv of props.intervals) {
+    if (Number.isFinite(iv.started_at) && iv.started_at < minStart) {
+      minStart = iv.started_at;
+    }
+  }
+  if (Number.isFinite(minStart)) return minStart;
   return effectiveEnd.value - 86400_000;
 });
 
@@ -101,48 +123,65 @@ function segmentColor(status: string): string {
   }
 }
 
+function segmentZIndex(status: string): number {
+  switch (status) {
+    case 'Disconnected':
+      return 3;
+    case 'Abnormal':
+      return 2;
+    default:
+      return 1;
+  }
+}
+
 const segments = computed(() => {
   const span = Math.max(1, effectiveEnd.value - effectiveStart.value);
-  const result: Array<{
-    status: string;
-    detail: string;
-    start: number;
-    end: number;
-    percent: number;
-    bgColor: string;
-  }> = [];
+  const normalized = normalizeStatusIntervals(
+    props.intervals,
+    effectiveStart.value,
+    effectiveEnd.value,
+  );
 
-  for (const iv of props.intervals) {
-    const start = Math.max(iv.started_at, effectiveStart.value);
-    const rawEnd = iv.ended_at && iv.ended_at > 0 ? iv.ended_at : effectiveEnd.value;
-    const end = Math.min(rawEnd, effectiveEnd.value);
-    if (end <= start) continue;
-    result.push({
+  return normalized.map((iv) => {
+    const leftPercent = ((iv.start - effectiveStart.value) / span) * 100;
+    const widthPercent = ((iv.end - iv.start) / span) * 100;
+    const style: Record<string, string | number> = {
+      width: `${widthPercent}%`,
+      backgroundColor: segmentColor(iv.status),
+      zIndex: segmentZIndex(iv.status),
+    };
+    if (leftPercent > 99.5 && widthPercent < 0.5) {
+      style.right = '0';
+    } else {
+      style.left = `${leftPercent}%`;
+    }
+
+    return {
       status: iv.status,
       detail: iv.detail,
-      start,
-      end,
-      percent: Math.max(0.5, ((end - start) / span) * 100),
-      bgColor: segmentColor(iv.status),
-    });
-  }
-  return result;
+      start: iv.start,
+      end: iv.end,
+      style,
+    };
+  });
 });
 </script>
 
 <style scoped>
 .timeline-track {
-  display: flex;
+  position: relative;
   width: 100%;
   height: 14px;
   border-radius: 4px;
   overflow: hidden;
   background: #eceff1;
-  gap: 1px;
 }
 
 .timeline-segment {
-  height: 100%;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 2px;
   cursor: pointer;
   transition: opacity 0.15s;
 }

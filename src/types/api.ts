@@ -9,6 +9,14 @@ export type RoleValue = (typeof Role)[keyof typeof Role];
 
 export type StatusValue = 'Normal' | 'Abnormal' | 'Disconnected' | 'NoStatus' | '';
 
+export interface ProblemDetail {
+  type?: string;
+  title?: string;
+  status?: number;
+  detail?: string;
+  code?: string;
+}
+
 export interface UserInfo {
   username: string;
   email: string;
@@ -16,11 +24,32 @@ export interface UserInfo {
   live_camera: boolean;
 }
 
+export interface CreateUserPayload {
+  username: string;
+  email: string;
+  password: string;
+  role: number;
+  live_camera: boolean;
+}
+
+export interface UpdateUserPayload {
+  email: string;
+  password?: string;
+  role: number;
+  live_camera: boolean;
+}
+
+export interface UpdateCurrentUserPayload {
+  email: string;
+  password?: string;
+}
+
 export interface LoginResponse {
   access_token: string;
   refresh_token?: string;
   token_type?: string;
   expires_in?: number;
+  refresh_expires_in?: number;
 }
 
 export interface StationLocation {
@@ -46,8 +75,7 @@ export interface Station {
   upstream: boolean;
 }
 
-export interface EditStationPayload {
-  id?: string;
+export interface StationPayload {
   identifier: string;
   name: string;
   location: StationLocation;
@@ -82,22 +110,29 @@ export interface DeviceRecord {
   version?: number;
 }
 
-export interface EditDeviceRecordPayload {
-  id?: string;
+export interface CreateDeviceRecordPayload {
   station_id: string;
   device_name: string;
+  record: string;
+}
+
+export interface UpdateDeviceRecordPayload {
   record: string;
 }
 
 export interface Upstream {
   id: number;
   username: string;
-  password?: string;
   url: string;
 }
 
-export interface EditUpstreamPayload {
-  id?: number;
+export interface CreateUpstreamPayload {
+  username: string;
+  password: string;
+  url: string;
+}
+
+export interface UpdateUpstreamPayload {
   username: string;
   password?: string;
   url: string;

@@ -27,21 +27,31 @@ export default defineConfig({
   },
   build: {
     sourcemap: false,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks(id) {
-          if (id.includes('node_modules/echarts-gl') || id.includes('node_modules/world-atlas') || id.includes('node_modules/topojson-client')) {
-            return 'echarts-gl';
-          }
-          if (id.includes('node_modules/echarts') || id.includes('node_modules/zrender')) {
-            return 'echarts';
-          }
-          if (id.includes('node_modules/vuetify')) {
-            return 'vuetify';
-          }
-          if (id.includes('node_modules/leaflet')) {
-            return 'leaflet';
-          }
+        codeSplitting: {
+          groups: [
+            {
+              name: 'echarts',
+              test: /[\\/]node_modules[\\/](echarts|zrender)[\\/]/,
+              priority: 30,
+            },
+            {
+              name: 'echarts-gl',
+              test: /[\\/]node_modules[\\/](echarts-gl|world-atlas|topojson-client)[\\/]/,
+              priority: 20,
+            },
+            {
+              name: 'vuetify',
+              test: /[\\/]node_modules[\\/]vuetify[\\/]/,
+              priority: 10,
+            },
+            {
+              name: 'leaflet',
+              test: /[\\/]node_modules[\\/]leaflet[\\/]/,
+              priority: 10,
+            },
+          ],
         },
       },
     },

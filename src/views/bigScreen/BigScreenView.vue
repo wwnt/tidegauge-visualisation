@@ -1,6 +1,6 @@
 <template>
   <div class="big-screen-shell">
-    <v-app-bar color="#000337" dark class="header-bar" height="64">
+    <v-app-bar color="#000337" theme="dark" class="header-bar" height="64">
       <div class="d-flex align-center pl-3">
         <img :src="commonConfig.largeScreen.logoUrl" height="52" alt="logo" class="mr-3" />
         <span class="big-screen-title">{{ t('systemName') }}</span>
@@ -42,7 +42,7 @@
           {{ t('showData.overlayer.title') }}
         </v-btn>
 
-        <v-card v-if="showLayerPanel" width="210" class="mt-2" elevation="6">
+        <v-card v-if="showLayerPanel" width="210" class="mt-2" elevation="4">
           <v-card-title class="d-flex align-center justify-space-between py-2 text-subtitle-2">
             <span>{{ t('showData.overlayer.title') }}</span>
             <v-btn
@@ -76,10 +76,12 @@
           @ready-for-guide="maybeStartGuide"
         />
         <GlobeSeaHeightLayer
+          v-if="mountedLayers.globeSeaHeight"
           v-show="activeLayerKey === 'globeSeaHeight'"
           :active="activeLayerKey === 'globeSeaHeight'"
         />
         <MapSeaHeightLayer
+          v-if="mountedLayers.mapSeaHeight"
           v-show="activeLayerKey === 'mapSeaHeight'"
           :active="activeLayerKey === 'mapSeaHeight'"
         />
@@ -157,16 +159,17 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import introJs from 'intro.js';
-import 'intro.js/introjs.css';
+import { driver, type Driver } from 'driver.js';
+import 'driver.js/dist/driver.css';
 import commonConfig from '@/config/common';
 import { useNotifyStore } from '@/stores/notify';
 import MapStationsLayer from './MapStationsLayer.vue';
-import GlobeSeaHeightLayer from './GlobeSeaHeightLayer.vue';
-import MapSeaHeightLayer from './MapSeaHeightLayer.vue';
-import SeaHeightPhotoLayer from './SeaHeightPhotoLayer.vue';
+
+const GlobeSeaHeightLayer = defineAsyncComponent(() => import('./GlobeSeaHeightLayer.vue'));
+const MapSeaHeightLayer = defineAsyncComponent(() => import('./MapSeaHeightLayer.vue'));
+const SeaHeightPhotoLayer = defineAsyncComponent(() => import('./SeaHeightPhotoLayer.vue'));
 
 type LayerKey = 'mapStations' | 'globeSeaHeight' | 'mapSeaHeight' | 'seaHeightPhoto';
 
@@ -187,6 +190,16 @@ const currentDate = ref('');
 const showLayerPanel = ref(false);
 const showPlaySettingDialog = ref(false);
 const activeLayerKey = ref<LayerKey>('mapStations');
+const mountedLayers = reactive<Record<LayerKey, boolean>>({
+  mapStations: true,
+  globeSeaHeight: false,
+  mapSeaHeight: false,
+  seaHeightPhoto: false,
+});
+
+watch(activeLayerKey, (key) => {
+  mountedLayers[key] = true;
+});
 
 const layers = ref<LayerItem[]>([
   { key: 'mapStations', icon: 'mdi-chart-line', labelKey: 'showData.overlayer.data', autoPlayTime: 40, enabled: true },
@@ -197,7 +210,9 @@ const layers = ref<LayerItem[]>([
 
 let clockTimer: ReturnType<typeof setInterval> | null = null;
 let autoPlayTimer: ReturnType<typeof setTimeout> | null = null;
+let activeTour: Driver | null = null;
 let guideShown = false;
+let unmounted = false;
 
 function pad2(n: number): string {
   return n < 10 ? `0${n}` : `${n}`;
@@ -258,34 +273,78 @@ function maybeStartGuide(): void {
   if (guideShown || localStorage.getItem('isShowNavigation') === 'notShow') return;
   guideShown = true;
 
-  const tour = introJs.tour();
-  tour.setOptions({
+  const tour = driver({
+    showProgress: true,
+    nextBtnText: t('showData.screenGuide.nextBtn'),
+    prevBtnText: t('showData.screenGuide.upBtn'),
+    doneBtnText: t('showData.screenGuide.finishBtn'),
     steps: [
-      { intro: `1. ${t('showData.screenGuide.first')}` },
-      { element: '#layerController', intro: `2. ${t('showData.screenGuide.second')}`, position: 'right' },
-      { element: '#showStationDatas', intro: `3. ${t('showData.screenGuide.selectStationDatas')}`, position: 'left' },
-      { element: '#stationLegend', intro: `4. ${t('showData.screenGuide.stationLegend')}`, position: 'right' },
-      { element: '#showCustomStations', intro: `5. ${t('showData.screenGuide.playCustomStation')}`, position: 'top' },
-      { element: '#dataSources', intro: `6. ${t('showData.screenGuide.third')}`, position: 'left' },
-      { element: '#back', intro: `7. ${t('showData.screenGuide.forth')}`, position: 'left' },
+      {
+        popover: {
+          description: `1. ${t('showData.screenGuide.first')}`,
+        },
+      },
+      {
+        element: '#layerController',
+        popover: {
+          description: `2. ${t('showData.screenGuide.second')}`,
+          side: 'right',
+        },
+      },
+      {
+        element: '#showStationDatas',
+        popover: {
+          description: `3. ${t('showData.screenGuide.selectStationDatas')}`,
+          side: 'left',
+        },
+      },
+      {
+        element: '#stationLegend',
+        popover: {
+          description: `4. ${t('showData.screenGuide.stationLegend')}`,
+          side: 'right',
+        },
+      },
+      {
+        element: '#showCustomStations',
+        popover: {
+          description: `5. ${t('showData.screenGuide.playCustomStation')}`,
+          side: 'top',
+        },
+      },
+      {
+        element: '#dataSources',
+        popover: {
+          description: `6. ${t('showData.screenGuide.third')}`,
+          side: 'left',
+        },
+      },
+      {
+        element: '#back',
+        popover: {
+          description: `7. ${t('showData.screenGuide.forth')}`,
+          side: 'left',
+        },
+      },
     ],
-    nextLabel: t('showData.screenGuide.nextBtn'),
-    prevLabel: t('showData.screenGuide.upBtn'),
-    doneLabel: t('showData.screenGuide.finishBtn'),
+    onDestroyed: () => {
+      if (activeTour === tour) activeTour = null;
+      if (unmounted) return;
+      void notify
+        .confirm({
+          title: t('showData.screenGuide.isShowNavigationTitle'),
+          text: t('showData.screenGuide.isShowNavigationText'),
+          confirmText: t('showData.screenGuide.confirmBtn'),
+          cancelText: t('showData.screenGuide.cancelBtn'),
+        })
+        .then((keep) => {
+          localStorage.setItem('isShowNavigation', keep ? 'show' : 'notShow');
+        });
+    },
   });
 
-  tour.onBeforeExit(async () => {
-    const keep = await notify.confirm({
-      title: t('showData.screenGuide.isShowNavigationTitle'),
-      text: t('showData.screenGuide.isShowNavigationText'),
-      confirmText: t('showData.screenGuide.confirmBtn'),
-      cancelText: t('showData.screenGuide.cancelBtn'),
-    });
-    localStorage.setItem('isShowNavigation', keep ? 'show' : 'notShow');
-    return true;
-  });
-
-  tour.start();
+  activeTour = tour;
+  tour.drive();
 }
 
 onMounted(() => {
@@ -294,7 +353,12 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  unmounted = true;
   stopAutoPlay();
+  if (activeTour) {
+    activeTour.destroy();
+    activeTour = null;
+  }
   if (clockTimer !== null) {
     clearInterval(clockTimer);
     clockTimer = null;

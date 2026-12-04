@@ -8,6 +8,15 @@ declare module '*.vue' {
 }
 
 declare module 'echarts-gl';
+declare module 'echarts-gl/charts' {
+  import type { EChartsExtensionInstallRegisters } from 'echarts/core';
+  export function Bar3DChart(registers: EChartsExtensionInstallRegisters): void;
+}
+declare module 'echarts-gl/components' {
+  import type { EChartsExtensionInstallRegisters } from 'echarts/core';
+  export function GlobeComponent(registers: EChartsExtensionInstallRegisters): void;
+  export function Geo3DComponent(registers: EChartsExtensionInstallRegisters): void;
+}
 declare module 'world-atlas/countries-110m.json' {
   import type { Topology, GeometryCollection } from 'topojson-specification';
   const topology: Topology<{ countries: GeometryCollection<{ name: string }> }>;

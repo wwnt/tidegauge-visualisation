@@ -18,7 +18,7 @@
       />
     </div>
 
-    <v-card v-if="activeStation" class="station-card" width="340" elevation="6" rounded="lg">
+    <v-card v-if="activeStation" class="station-card" width="340" elevation="4" rounded="lg">
       <v-card-title class="d-flex align-center justify-space-between pb-1">
         <span class="text-subtitle-1 font-weight-bold text-truncate">{{ activeStation.name }}</span>
         <v-btn icon="mdi-close" variant="text" size="x-small" @click="activeStationId = null" />
@@ -68,7 +68,7 @@ import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import L from 'leaflet';
 import mapConfig, { mapboxTileUrl } from '@/config/map';
-import { listItemsApi } from '@/api/endpoints';
+import { isRequestCanceled, listItemsApi } from '@/api/endpoints';
 import { useStationStore } from '@/stores/station';
 import type { Item, Station } from '@/types/api';
 import { parseLatLng, statusColor } from '@/utils/format';
@@ -85,6 +85,8 @@ const loadingItems = ref(false);
 
 let leafMap: L.Map | null = null;
 const markerMap = new Map<string, L.Marker>();
+let itemsController: AbortController | null = null;
+let itemsReqSeq = 0;
 
 const onlineIcon = L.icon({
   iconUrl: './tidegauge.png',
@@ -145,14 +147,25 @@ function syncMarkers(): void {
 }
 
 async function selectStation(stationId: string): Promise<void> {
+  itemsController?.abort();
+  const controller = new AbortController();
+  itemsController = controller;
+  const seq = ++itemsReqSeq;
+
   activeStationId.value = stationId;
   loadingItems.value = true;
   try {
-    activeItems.value = await listItemsApi(stationId);
-  } catch {
+    const items = await listItemsApi(stationId, controller.signal);
+    if (seq !== itemsReqSeq) return;
+    activeItems.value = items;
+  } catch (err) {
+    if (isRequestCanceled(err) || seq !== itemsReqSeq) return;
     activeItems.value = [];
   } finally {
-    loadingItems.value = false;
+    if (seq === itemsReqSeq) {
+      loadingItems.value = false;
+      if (itemsController === controller) itemsController = null;
+    }
   }
 }
 
@@ -209,6 +222,8 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  itemsController?.abort();
+  itemsController = null;
   unsubStatus();
   markerMap.clear();
   leafMap?.remove();

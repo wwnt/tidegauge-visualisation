@@ -80,19 +80,15 @@ async function submitApplication(): Promise<void> {
 
   submitting.value = true;
   try {
-    const res = await applyAccountApi({
+    await applyAccountApi({
       username: form.value.username.trim().toLowerCase(),
       email: form.value.email.trim(),
       password: form.value.password,
     });
-    if (res === 'ok') {
-      notify.toast(t('userconfig.applicationSuccess'), 'success', 5000);
-      form.value = { username: '', email: '', password: '' };
-      confirmPassword.value = '';
-      formRef.value?.resetValidation();
-    } else {
-      notify.toast(t('userconfig.applicationFailed'), 'error');
-    }
+    notify.toast(t('userconfig.applicationSuccess'), 'success', 5000);
+    form.value = { username: '', email: '', password: '' };
+    confirmPassword.value = '';
+    formRef.value?.resetValidation();
   } catch {
     notify.toast(t('userconfig.applicationFailed'), 'error');
   } finally {

@@ -79,14 +79,17 @@ export default {
   },
   intervals: {
     title: '状态时段统计',
+    sensorStatus: '传感器状态',
     last24h: '近 24 小时',
     last7d: '近 7 天',
     uptimeRate: '正常率',
+    onlineRate: '在线率',
     normalTime: '正常',
     abnormalTime: '异常',
     offlineTime: '离线',
     noRecords: '该时段暂无状态记录',
     showBands: '叠加异常时段',
+    bandsHint: '橙色：传感器异常；红色：站点离线（本地缓存可补传）',
   },
   stationList: {
     searchPlaceholder: '按站名搜索',

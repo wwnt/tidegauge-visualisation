@@ -9,7 +9,7 @@
         color="light-blue-accent-2"
         class="mb-2"
       />
-      <v-card class="pa-3 d-flex align-center ga-3" elevation="6" width="520">
+      <v-card class="pa-3 d-flex align-center ga-3" elevation="4" width="520">
         <span class="font-weight-bold text-body-2">{{ startYear }}</span>
         <v-slider
           v-model="selectedYear"
@@ -34,9 +34,16 @@
     </div>
 
     <div class="info-overlay">
-      <v-tooltip location="right" max-width="260">
+      <v-tooltip location="left" max-width="280">
         <template #activator="{ props }">
-          <v-btn v-bind="props" icon="mdi-alert-circle" color="white" variant="text" size="large" />
+          <v-btn
+            v-bind="props"
+            icon="mdi-information-outline"
+            class="info-btn"
+            variant="flat"
+            size="small"
+            elevation="2"
+          />
         </template>
         {{ t('showData.mapSeaHeight.information') }}
       </v-tooltip>
@@ -47,13 +54,19 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import * as echarts from 'echarts';
+import { init, registerMap, use, type ECharts, type EChartsCoreOption } from 'echarts/core';
+import { GeoComponent, VisualMapComponent } from 'echarts/components';
+import { CanvasRenderer } from 'echarts/renderers';
+// Import full echarts-gl in this lazy chunk so Geo3D's groundPlane/SSAO shaders (ecgl.displayShadow)
+// are registered; echarts-gl@2.1 omits displayShadow.glsl from Geo3DComponent's standalone entry.
 import 'echarts-gl';
 import { feature } from 'topojson-client';
 import worldTopology from 'world-atlas/countries-110m.json';
 import commonConfig from '@/config/common';
 import { getSeaLevelListApi } from '@/api/endpoints';
 import type { SateAltimetryPoint } from '@/types/api';
+
+use([GeoComponent, VisualMapComponent, CanvasRenderer]);
 
 const props = defineProps<{
   active: boolean;
@@ -68,7 +81,7 @@ const selectedYear = ref(endYear);
 const isPlaying = ref(false);
 const loadingYear = ref(false);
 
-let chart: echarts.ECharts | null = null;
+let chart: ECharts | null = null;
 let resizeObserver: ResizeObserver | null = null;
 let playTimer: ReturnType<typeof setInterval> | null = null;
 let initialized = false;
@@ -80,7 +93,7 @@ let worldRegistered = false;
 function ensureWorldMapRegistered(): void {
   if (worldRegistered) return;
   const geoJson = feature(worldTopology, worldTopology.objects.countries);
-  echarts.registerMap('world', geoJson as never);
+  registerMap('world', geoJson as never);
   worldRegistered = true;
 }
 
@@ -129,7 +142,7 @@ async function initChart(): Promise<void> {
   if (initialized || !chartRef.value) return;
   initialized = true;
   ensureWorldMapRegistered();
-  chart = echarts.init(chartRef.value);
+  chart = init(chartRef.value);
 
   chart.setOption({
     geo3D: {
@@ -196,7 +209,7 @@ async function initChart(): Promise<void> {
         },
       },
     ],
-  } as echarts.EChartsOption);
+  } as EChartsCoreOption);
 
   resizeObserver = new ResizeObserver(() => {
     chart?.resize();
@@ -285,8 +298,13 @@ onBeforeUnmount(() => {
 
 .info-overlay {
   position: absolute;
-  left: 14px;
-  bottom: 24px;
+  top: 14px;
+  right: 14px;
   z-index: 10;
+}
+
+.info-btn {
+  background-color: rgba(15, 23, 42, 0.72) !important;
+  color: #ffffff !important;
 }
 </style>

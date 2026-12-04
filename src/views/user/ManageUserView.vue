@@ -214,13 +214,14 @@ import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { VForm } from 'vuetify/components';
 import {
-  delUsersApi,
+  createUserApi,
+  delUserApi,
   editCameraPermissionsApi,
   editPermissionsApi,
-  editUserApi,
   listCameraPermissionsApi,
   listPermissionsApi,
   listUsersApi,
+  updateUserApi,
 } from '@/api/endpoints';
 import { useAuthStore } from '@/stores/auth';
 import { useStationStore } from '@/stores/station';
@@ -445,20 +446,25 @@ async function saveUser(): Promise<void> {
   saving.value = true;
   try {
     const isAdminRole = form.value.role >= Role.Admin;
-    const res = await editUserApi({
-      username: form.value.username.trim().toLowerCase(),
-      email: form.value.email.trim(),
-      password: form.value.password || undefined,
-      role: form.value.role,
-      live_camera: isAdminRole ? true : form.value.live_camera,
-    });
-    if (res !== 'ok') {
-      notify.toast(t('account.create_error'), 'error');
-      return;
+    const uname = form.value.username.trim().toLowerCase();
+    if (editMode.value === 'create') {
+      await createUserApi({
+        username: uname,
+        email: form.value.email.trim(),
+        password: form.value.password,
+        role: form.value.role,
+        live_camera: isAdminRole ? true : form.value.live_camera,
+      });
+    } else {
+      await updateUserApi(uname, {
+        email: form.value.email.trim(),
+        password: form.value.password || undefined,
+        role: form.value.role,
+        live_camera: isAdminRole ? true : form.value.live_camera,
+      });
     }
 
     if (form.value.role === Role.Normal) {
-      const uname = form.value.username.trim().toLowerCase();
       await Promise.all([
         editPermissionsApi(uname, keysToPermissionMap(selectedItemKeys.value, 'item')),
         editCameraPermissionsApi(uname, keysToPermissionMap(selectedCameraKeys.value, 'cam')),
@@ -490,13 +496,9 @@ async function confirmDeleteUser(user: UserInfo): Promise<void> {
   if (!ok) return;
 
   try {
-    const res = await delUsersApi([user.username]);
-    if (res === 'ok') {
-      notify.toast(t('account.deleteSuccess'), 'success');
-      await fetchUsers();
-    } else {
-      notify.toast(t('userconfig.editFailed'), 'error');
-    }
+    await delUserApi(user.username);
+    notify.toast(t('account.deleteSuccess'), 'success');
+    await fetchUsers();
   } catch {
     notify.toast(t('userconfig.editFailed'), 'error');
   }

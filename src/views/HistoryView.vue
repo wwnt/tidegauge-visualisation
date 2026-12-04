@@ -65,8 +65,12 @@
               color="primary"
               density="compact"
               hide-details
-              class="mb-4"
+              class="mb-1"
             />
+            <div v-if="showBands" class="text-caption text-medium-emphasis mb-3">
+              {{ t('intervals.bandsHint') }}
+            </div>
+            <div v-else class="mb-3" />
 
             <div class="d-flex ga-2">
               <v-btn
@@ -103,10 +107,23 @@
             </div>
 
             <StatusTimelineBar
-              v-if="statusIntervals.length > 0"
-              :intervals="statusIntervals"
+              v-if="itemIntervals.length > 0"
+              :intervals="itemIntervals"
               :range-start="queriedStart"
               :range-end="queriedEnd"
+              :title="t('intervals.sensorStatus')"
+              :rate-label="t('intervals.uptimeRate')"
+              :show-axis-labels="stationIntervals.length === 0"
+              class="mb-2"
+            />
+
+            <StatusTimelineBar
+              v-if="stationIntervals.length > 0"
+              :intervals="stationIntervals"
+              :range-start="queriedStart"
+              :range-end="queriedEnd"
+              :title="t('message.stationConnection')"
+              :rate-label="t('intervals.onlineRate')"
               class="mb-3"
             />
           </div>
@@ -133,7 +150,7 @@
             :unit="queriedUnit"
             :points="points"
             :chart-type="chartType"
-            :intervals="statusIntervals"
+            :intervals="chartStatusBands"
             :show-intervals="showBands"
             :height="500"
             enable-zoom
@@ -145,15 +162,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { VForm } from 'vuetify/components';
 import {
   getDataHistoryApi,
+  isRequestCanceled,
   listItemsApi,
   listPermissionsApi,
   listStatusIntervalsApi,
 } from '@/api/endpoints';
+import { ApiError } from '@/api/http';
 import { useAuthStore } from '@/stores/auth';
 import { useStationStore } from '@/stores/station';
 import { useNotifyStore } from '@/stores/notify';
@@ -161,6 +180,7 @@ import type { DataPoint, Item, PermissionMap, StatusInterval } from '@/types/api
 import {
   formatDateTime,
   formatLocalInputDateTime,
+  normalizeStatusIntervals,
   parseLocalInputDateTime,
 } from '@/utils/format';
 import { downloadCsv, getUnitForItem } from '@/utils/units';
@@ -187,13 +207,29 @@ const endInput = ref(formatLocalInputDateTime(now));
 const startInput = ref(formatLocalInputDateTime(new Date(now.getTime() - 24 * 3600_000)));
 
 const points = ref<DataPoint[]>([]);
-const statusIntervals = ref<StatusInterval[]>([]);
+const itemIntervals = ref<StatusInterval[]>([]);
+const stationIntervals = ref<StatusInterval[]>([]);
 const queriedStart = ref(0);
 const queriedEnd = ref(0);
 const queriedTitle = ref('');
 const queriedUnit = ref('');
 const queriedStationName = ref('');
 const queriedItemName = ref('');
+
+const chartStatusBands = computed<StatusInterval[]>(() => {
+  const alertBands = [
+    ...itemIntervals.value.filter(
+      (iv) => iv.status === 'Abnormal' || iv.status === 'Disconnected',
+    ),
+    ...stationIntervals.value.filter((iv) => iv.status === 'Disconnected'),
+  ];
+  return normalizeStatusIntervals(alertBands, queriedStart.value, queriedEnd.value).map((seg) => ({
+    status: seg.status as StatusInterval['status'],
+    detail: seg.detail,
+    started_at: seg.start,
+    ended_at: seg.end,
+  }));
+});
 
 const stationOptions = computed(() => {
   const all = stationStore.stations;
@@ -242,14 +278,31 @@ function applyQuickRange(hours: number): void {
   endInput.value = formatLocalInputDateTime(end);
 }
 
+let itemsController: AbortController | null = null;
+let queryController: AbortController | null = null;
+let itemsReqSeq = 0;
+let queryReqSeq = 0;
+
 async function onStationChange(stationId: string | null): Promise<void> {
+  itemsController?.abort();
+  itemsController = null;
+  const seq = ++itemsReqSeq;
+
   selectedItemKey.value = null;
   stationItems.value = [];
   if (!stationId) return;
+
+  const controller = new AbortController();
+  itemsController = controller;
   try {
-    stationItems.value = await listItemsApi(stationId);
-  } catch {
+    const items = await listItemsApi(stationId, controller.signal);
+    if (seq !== itemsReqSeq) return;
+    stationItems.value = items;
+  } catch (err) {
+    if (isRequestCanceled(err) || seq !== itemsReqSeq) return;
     stationItems.value = [];
+  } finally {
+    if (itemsController === controller) itemsController = null;
   }
 }
 
@@ -263,6 +316,11 @@ async function queryHistory(): Promise<void> {
     notify.toast(t('historyData.timeError'), 'error');
     return;
   }
+
+  queryController?.abort();
+  const controller = new AbortController();
+  queryController = controller;
+  const seq = ++queryReqSeq;
 
   loading.value = true;
   hasQueried.value = true;
@@ -278,40 +336,58 @@ async function queryHistory(): Promise<void> {
 
   try {
     const [dataRes, itemIvs, stationIvs] = await Promise.all([
-      getDataHistoryApi({
-        item_id: item?.id,
-        station_id: selectedStationId.value,
-        item_name: selectedItemKey.value,
-        start: startMs,
-        end: endMs,
-      }),
-      listStatusIntervalsApi({
-        station_id: selectedStationId.value,
-        item_name: selectedItemKey.value,
-        start: startMs,
-        end: endMs,
-      }).catch(() => [] as StatusInterval[]),
-      listStatusIntervalsApi({
-        station_id: selectedStationId.value,
-        start: startMs,
-        end: endMs,
-      }).catch(() => [] as StatusInterval[]),
+      getDataHistoryApi(
+        {
+          item_id: item?.id,
+          station_id: selectedStationId.value,
+          item_name: selectedItemKey.value,
+          start: startMs,
+          end: endMs,
+        },
+        controller.signal,
+      ),
+      listStatusIntervalsApi(
+        {
+          station_id: selectedStationId.value,
+          item_name: selectedItemKey.value,
+          start: startMs,
+          end: endMs,
+        },
+        controller.signal,
+      ).catch(() => [] as StatusInterval[]),
+      listStatusIntervalsApi(
+        {
+          station_id: selectedStationId.value,
+          start: startMs,
+          end: endMs,
+        },
+        controller.signal,
+      ).catch(() => [] as StatusInterval[]),
     ]);
 
+    if (seq !== queryReqSeq) return;
     points.value = dataRes;
-    // Prefer item status intervals; append station Disconnected bands if present.
-    const offlineBands = stationIvs.filter((iv) => iv.status === 'Disconnected');
-    statusIntervals.value = itemIvs.length > 0 ? [...itemIvs, ...offlineBands] : stationIvs;
+    itemIntervals.value = itemIvs;
+    stationIntervals.value = stationIvs;
 
     if (dataRes.length === 0) {
       notify.toast(t('historyData.noData'), 'warning');
     }
-  } catch {
+  } catch (err) {
+    if (isRequestCanceled(err) || seq !== queryReqSeq) return;
     points.value = [];
-    statusIntervals.value = [];
-    notify.toast(t('historyData.noData'), 'error');
+    itemIntervals.value = [];
+    stationIntervals.value = [];
+    if (err instanceof ApiError && err.status === 403) {
+      notify.toast(t('stationDetail.tips.noAuth'), 'error');
+    } else {
+      notify.toast(t('historyData.noData'), 'error');
+    }
   } finally {
-    loading.value = false;
+    if (seq === queryReqSeq) {
+      loading.value = false;
+      if (queryController === controller) queryController = null;
+    }
   }
 }
 
@@ -338,6 +414,13 @@ onMounted(async () => {
       permissions.value = {};
     }
   }
+});
+
+onBeforeUnmount(() => {
+  itemsController?.abort();
+  itemsController = null;
+  queryController?.abort();
+  queryController = null;
 });
 </script>
 

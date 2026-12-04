@@ -7,7 +7,7 @@
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div class="d-flex flex-column fill-height">
-      <v-toolbar density="compact" color="primary" dark>
+      <v-toolbar density="compact" color="primary" theme="dark">
         <v-toolbar-title>{{ t('home.messageCenter') }}</v-toolbar-title>
         <v-btn icon="mdi-refresh" variant="text" :loading="loading" @click="reload" />
         <v-btn icon="mdi-close" variant="text" @click="emit('update:modelValue', false)" />

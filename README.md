@@ -1,6 +1,6 @@
 # tidegauge-visualisation
 
-Frontend web application for the Tide Gauge Management System, built with **Vue 3 + Vite + TypeScript + Vuetify 3 + Pinia + ECharts 5 + Leaflet**.
+Frontend web application for the Tide Gauge Management System, built with **Vue 3 + Vite 8 + TypeScript + Vuetify 4 + Pinia 4 + ECharts 6 + Leaflet**.
 
 ## Development
 

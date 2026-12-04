@@ -1,5 +1,5 @@
 <template>
-  <v-app-bar color="primary" density="compact" class="header-row" dark>
+  <v-app-bar color="primary" density="compact" class="header-row" theme="dark">
     <v-app-bar-title class="font-weight-bold text-h6">
       {{ t('systemName') }}
     </v-app-bar-title>
@@ -169,7 +169,7 @@ import { useLocale } from 'vuetify';
 import type { VForm } from 'vuetify/components';
 import wuzhouLogo from '@/assets/wuzhou.png';
 import commonConfig, { type LocaleCode } from '@/config/common';
-import { editUserApi } from '@/api/endpoints';
+import { updateCurrentUserApi } from '@/api/endpoints';
 import { useAuthStore } from '@/stores/auth';
 import { useStationStore } from '@/stores/station';
 import { useNotifyStore } from '@/stores/notify';
@@ -252,18 +252,13 @@ async function saveAccount(): Promise<void> {
   if (!valid?.valid) return;
   savingAccount.value = true;
   try {
-    const res = await editUserApi({
-      username: auth.user?.username,
-      email: accountForm.value.email,
+    const updated = await updateCurrentUserApi({
+      email: accountForm.value.email.trim(),
       password: accountForm.value.password || undefined,
     });
-    if (res === 'ok') {
-      auth.updateLocalEmail(accountForm.value.email);
-      notify.toast(t('userconfig.editSuccess'), 'success');
-      accountDialog.value = false;
-    } else {
-      notify.toast(t('userconfig.editFailed'), 'error');
-    }
+    auth.updateLocalEmail(updated.email);
+    notify.toast(t('userconfig.editSuccess'), 'success');
+    accountDialog.value = false;
   } catch {
     notify.toast(t('userconfig.editFailed'), 'error');
   } finally {

@@ -3,6 +3,7 @@ import {
   computeUptimeStats,
   formatDateTime,
   formatDuration,
+  normalizeStatusIntervals,
   parseLatLng,
 } from '@/utils/format';
 import { buildCsvContent, getUnitForItem, sanitizeFilename } from '@/utils/units';
@@ -47,6 +48,57 @@ describe('format utilities', () => {
     expect(stats.disconnectedMs).toBe(1500);
     expect(stats.abnormalMs).toBe(2000);
     expect(stats.normalPercent).toBe(65);
+  });
+
+  it('normalizes overlapping and unsorted status intervals without double-counting', () => {
+    const start = 0;
+    const end = 72 * 3600_000; // 3d
+    const offline1Start = 30 * 3600_000;
+    const offline1End = 31 * 3600_000; // 1h
+    const offline2Start = 32 * 3600_000;
+    const offline2End = 41 * 3600_000; // 9h
+
+    const raw = [
+      { status: 'Normal' as const, detail: '', started_at: start, ended_at: end },
+      { status: 'Disconnected' as const, detail: '', started_at: offline2Start, ended_at: offline2End },
+      { status: 'Disconnected' as const, detail: '', started_at: offline1Start, ended_at: offline1End },
+    ];
+
+    const normalized = normalizeStatusIntervals(raw, start, end);
+    expect(normalized).toEqual([
+      { status: 'Normal', detail: '', start: 0, end: offline1Start },
+      { status: 'Disconnected', detail: '', start: offline1Start, end: offline1End },
+      { status: 'Normal', detail: '', start: offline1End, end: offline2Start },
+      { status: 'Disconnected', detail: '', start: offline2Start, end: offline2End },
+      { status: 'Normal', detail: '', start: offline2End, end },
+    ]);
+
+    const stats = computeUptimeStats(raw, start, end);
+    expect(stats.totalMs).toBe(end);
+    expect(stats.disconnectedMs).toBe(10 * 3600_000);
+    expect(stats.normalMs).toBe(62 * 3600_000);
+    expect(stats.normalPercent).toBe(86.11);
+  });
+
+  it('applies severity priority on overlap and preserves gaps', () => {
+    const normalized = normalizeStatusIntervals(
+      [
+        { status: 'Normal', detail: '', started_at: 2000, ended_at: 8000 },
+        { status: 'Abnormal', detail: 'timeout', started_at: 3000, ended_at: 6000 },
+        { status: 'Disconnected', detail: '', started_at: 4000, ended_at: 5000 },
+        { status: 'Normal', detail: '', started_at: 9000, ended_at: 10000 },
+      ],
+      0,
+      10000,
+    );
+    expect(normalized).toEqual([
+      { status: 'Normal', detail: '', start: 2000, end: 3000 },
+      { status: 'Abnormal', detail: 'timeout', start: 3000, end: 4000 },
+      { status: 'Disconnected', detail: '', start: 4000, end: 5000 },
+      { status: 'Abnormal', detail: 'timeout', start: 5000, end: 6000 },
+      { status: 'Normal', detail: '', start: 6000, end: 8000 },
+      { status: 'Normal', detail: '', start: 9000, end: 10000 },
+    ]);
   });
 });
 

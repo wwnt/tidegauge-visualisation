@@ -90,7 +90,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import QRCode from 'qrcode';
-import { delUsersApi, listUsersApi, passApplicationsApi } from '@/api/endpoints';
+import { batchDelUsersApi, listUsersApi, passApplicationsApi } from '@/api/endpoints';
 import { useStationStore } from '@/stores/station';
 import { useNotifyStore } from '@/stores/notify';
 import type { UserInfo } from '@/types/api';
@@ -148,13 +148,9 @@ function downloadQr(): void {
 async function approveUsers(usernames: string[]): Promise<void> {
   if (usernames.length === 0) return;
   try {
-    const res = await passApplicationsApi(usernames);
-    if (res === 'ok') {
-      notify.toast(t('accountRequest.agreeSuccess'), 'success');
-      await fetchApplicants();
-    } else {
-      notify.toast(t('accountRequest.agreeFailed'), 'error');
-    }
+    await passApplicationsApi(usernames);
+    notify.toast(t('accountRequest.agreeSuccess'), 'success');
+    await fetchApplicants();
   } catch {
     notify.toast(t('accountRequest.agreeFailed'), 'error');
   }
@@ -170,13 +166,9 @@ async function confirmRejectUsers(usernames: string[]): Promise<void> {
   if (!ok) return;
 
   try {
-    const res = await delUsersApi(usernames);
-    if (res === 'ok') {
-      notify.toast(t('accountRequest.refuseSuccess'), 'success');
-      await fetchApplicants();
-    } else {
-      notify.toast(t('accountRequest.refuseFailed'), 'error');
-    }
+    await batchDelUsersApi(usernames);
+    notify.toast(t('accountRequest.refuseSuccess'), 'success');
+    await fetchApplicants();
   } catch {
     notify.toast(t('accountRequest.refuseFailed'), 'error');
   }

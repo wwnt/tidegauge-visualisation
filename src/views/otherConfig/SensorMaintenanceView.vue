@@ -105,7 +105,12 @@
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { VForm } from 'vuetify/components';
-import { editDeviceRecordApi, listDeviceRecordsApi, listDevicesApi } from '@/api/endpoints';
+import {
+  createDeviceRecordApi,
+  listDeviceRecordsApi,
+  listDevicesApi,
+  updateDeviceRecordApi,
+} from '@/api/endpoints';
 import { useStationStore } from '@/stores/station';
 import { useNotifyStore } from '@/stores/notify';
 import type { Device, DeviceRecord } from '@/types/api';
@@ -219,19 +224,20 @@ async function submitRecord(): Promise<void> {
 
   saving.value = true;
   try {
-    const res = await editDeviceRecordApi({
-      id: form.value.id || undefined,
-      station_id: form.value.stationId,
-      device_name: form.value.deviceName,
-      record: form.value.record.trim(),
-    });
-    if (res === 'ok') {
-      notify.toast(t('sensorConfig.tips.saveSuccess'), 'success');
-      dialog.value = false;
-      records.value = await listDeviceRecordsApi();
+    if (form.value.id) {
+      await updateDeviceRecordApi(form.value.id, {
+        record: form.value.record.trim(),
+      });
     } else {
-      notify.toast(t('sensorConfig.tips.saveFail'), 'error');
+      await createDeviceRecordApi({
+        station_id: form.value.stationId,
+        device_name: form.value.deviceName,
+        record: form.value.record.trim(),
+      });
     }
+    notify.toast(t('sensorConfig.tips.saveSuccess'), 'success');
+    dialog.value = false;
+    records.value = await listDeviceRecordsApi();
   } catch {
     notify.toast(t('sensorConfig.tips.saveFail'), 'error');
   } finally {

@@ -4,9 +4,49 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import * as echarts from 'echarts';
+import { init, use, type ComposeOption, type ECharts } from 'echarts/core';
+import {
+  BarChart,
+  LineChart,
+  type BarSeriesOption,
+  type LineSeriesOption,
+} from 'echarts/charts';
+import {
+  DataZoomComponent,
+  GridComponent,
+  MarkAreaComponent,
+  TitleComponent,
+  TooltipComponent,
+  type DataZoomComponentOption,
+  type GridComponentOption,
+  type MarkAreaComponentOption,
+  type TitleComponentOption,
+  type TooltipComponentOption,
+} from 'echarts/components';
+import { CanvasRenderer } from 'echarts/renderers';
 import type { DataPoint, StatusInterval } from '@/types/api';
 import { formatDateTime } from '@/utils/format';
+
+use([
+  LineChart,
+  BarChart,
+  TitleComponent,
+  TooltipComponent,
+  GridComponent,
+  DataZoomComponent,
+  MarkAreaComponent,
+  CanvasRenderer,
+]);
+
+type TimeSeriesChartOption = ComposeOption<
+  | LineSeriesOption
+  | BarSeriesOption
+  | TitleComponentOption
+  | TooltipComponentOption
+  | GridComponentOption
+  | DataZoomComponentOption
+  | MarkAreaComponentOption
+>;
 
 const props = withDefaults(
   defineProps<{
@@ -30,10 +70,10 @@ const props = withDefaults(
 );
 
 const containerRef = ref<HTMLDivElement | null>(null);
-let chart: echarts.ECharts | null = null;
+let chart: ECharts | null = null;
 let resizeObserver: ResizeObserver | null = null;
 
-function buildOption(): echarts.EChartsOption {
+function buildOption(): TimeSeriesChartOption {
   const unitLabel = props.unit || '';
   const markAreas: Array<[Record<string, unknown>, Record<string, unknown>]> = [];
 
@@ -62,7 +102,7 @@ function buildOption(): echarts.EChartsOption {
     }
   }
 
-  const dataZoom: echarts.DataZoomComponentOption[] = props.enableZoom
+  const dataZoom: DataZoomComponentOption[] = props.enableZoom
     ? [
         { type: 'inside', xAxisIndex: 0 },
         { type: 'slider', xAxisIndex: 0, height: 22, bottom: 8 },
@@ -185,7 +225,7 @@ function render(): void {
 
 onMounted(() => {
   if (!containerRef.value) return;
-  chart = echarts.init(containerRef.value);
+  chart = init(containerRef.value);
   render();
   resizeObserver = new ResizeObserver(() => {
     chart?.resize();
