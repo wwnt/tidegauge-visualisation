@@ -1,6 +1,16 @@
 export default {
   login: {
     invalidCredentials: '用户名或密码错误',
+    signInSubtitle: '登录以查看实时监测数据与站点管理',
+    stationCountLabel: '观测站点',
+    stationOverviewTitle: '站点分布概览',
+    mappedSummary: '地图已定位 {mapped} / {total} 站',
+    noCoordinates: '暂未设置坐标',
+    emptyStations: '暂无站点信息',
+    loadFailed: '站点位置加载失败',
+    retry: '重试',
+    resetView: '查看全部站点',
+    toggleStationList: '展开/收起站点列表',
   },
   systemName: '验潮站管理系统',
   datetimePicker: {

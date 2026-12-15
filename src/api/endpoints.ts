@@ -14,6 +14,7 @@ import type {
   LoginResponse,
   PermissionMap,
   PsmslStation,
+  PublicStation,
   SateAltimetryPoint,
   SeaLevelPoint,
   SonelStation,
@@ -57,6 +58,11 @@ export async function updateCurrentUserApi(payload: UpdateCurrentUserPayload): P
 }
 
 // --- Stations, Devices, Items ---
+
+export async function listPublicStationsApi(signal?: AbortSignal): Promise<PublicStation[]> {
+  const { data } = await http.get<PublicStation[]>('stations/public', { signal });
+  return Array.isArray(data) ? data : [];
+}
 
 export async function listStationsApi(): Promise<Station[]> {
   const { data } = await http.get<Station[]>('stations');

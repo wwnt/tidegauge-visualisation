@@ -45,6 +45,20 @@ export function parseLatLng(position?: string | null): [number, number] | null {
   return [lat, lng];
 }
 
+export function normalizeLongitude(lng: number): number {
+  if (!Number.isFinite(lng)) return lng;
+  let norm = ((((lng + 180) % 360) + 360) % 360) - 180;
+  if (norm === -180 && lng > 0) norm = 180;
+  return norm;
+}
+
+export function formatCoords(lat: number, lng: number, digits = 2): string {
+  const normLng = normalizeLongitude(lng);
+  const latHemisphere = lat >= 0 ? 'N' : 'S';
+  const lngHemisphere = normLng >= 0 ? 'E' : 'W';
+  return `${Math.abs(lat).toFixed(digits)}° ${latHemisphere}, ${Math.abs(normLng).toFixed(digits)}° ${lngHemisphere}`;
+}
+
 export function statusColor(status: StatusValue | string): string {
   switch (status) {
     case 'Normal':

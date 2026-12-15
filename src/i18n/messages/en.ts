@@ -1,6 +1,16 @@
 export default {
   login: {
     invalidCredentials: 'Invalid username or password',
+    signInSubtitle: 'Sign in to access live telemetry and station management',
+    stationCountLabel: 'Monitoring Stations',
+    stationOverviewTitle: 'Station Network Overview',
+    mappedSummary: '{mapped} of {total} mapped',
+    noCoordinates: 'Coordinates not set',
+    emptyStations: 'No stations available',
+    loadFailed: 'Unable to load station locations',
+    retry: 'Retry',
+    resetView: 'Fit all stations',
+    toggleStationList: 'Toggle station list',
   },
   systemName: 'Tidegauge Management System',
   datetimePicker: {

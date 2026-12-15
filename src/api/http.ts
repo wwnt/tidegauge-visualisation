@@ -51,10 +51,18 @@ export const http: AxiosInstance = axios.create({
   withCredentials: false,
 });
 
+export function isPublicEndpointUrl(url: string): boolean {
+  return (
+    url.includes('auth/login') ||
+    url.includes('auth/register') ||
+    url.includes('stations/public')
+  );
+}
+
 http.interceptors.request.use((config) => {
   const token = localStorage.getItem('token');
   const url = config.url || '';
-  if (token && !url.includes('auth/login') && !url.includes('auth/register')) {
+  if (token && !isPublicEndpointUrl(url)) {
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
@@ -68,7 +76,7 @@ http.interceptors.response.use(
     }
     const status = error.response?.status;
     const url = error.config?.url || '';
-    if (status === 401 && !url.includes('auth/login') && unauthorizedHandler) {
+    if (status === 401 && !isPublicEndpointUrl(url) && unauthorizedHandler) {
       unauthorizedHandler();
     }
     const rawData = error.response?.data;

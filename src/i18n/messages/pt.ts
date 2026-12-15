@@ -1,6 +1,16 @@
 export default {
   login: {
     invalidCredentials: 'Nome de utilizador ou palavra-passe inválidos',
+    signInSubtitle: 'Inicie sessão para aceder aos dados em tempo real e à gestão de estações',
+    stationCountLabel: 'Estações de Monitorização',
+    stationOverviewTitle: 'Distribuição das Estações',
+    mappedSummary: '{mapped} de {total} no mapa',
+    noCoordinates: 'Coordenadas não definidas',
+    emptyStations: 'Nenhuma estação disponível',
+    loadFailed: 'Não foi possível carregar as estações',
+    retry: 'Tentar novamente',
+    resetView: 'Ver todas as estações',
+    toggleStationList: 'Mostrar/ocultar lista de estações',
   },
   systemName: 'Sistema de gestão de estações maregráficas',
   datetimePicker: {

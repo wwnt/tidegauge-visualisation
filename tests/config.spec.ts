@@ -5,6 +5,7 @@ import {
   resolveSubpathUrl,
   resolveWsBaseUrl,
 } from '@/config/common';
+import { resolveTileLayerSpec } from '@/config/map';
 
 describe('URL path resolution', () => {
   it('resolves root and subpath directories cleanly', () => {
@@ -68,5 +69,20 @@ describe('URL path resolution', () => {
     expect(
       resolveSubpathUrl('sea_height_photo', lanSubLoc, 'https://cdn.example.com/photos'),
     ).toBe('https://cdn.example.com/photos/');
+  });
+});
+
+describe('resolveTileLayerSpec', () => {
+  it('uses Mapbox tiles when token is provided and falls back to OSM when empty', () => {
+    const mapbox = resolveTileLayerSpec('mapbox/light-v10', 'pk.test-token');
+    expect(mapbox.url).toContain('api.mapbox.com/styles/v1/mapbox/light-v10');
+    expect(mapbox.url).toContain('access_token=pk.test-token');
+    expect(mapbox.options.tileSize).toBe(512);
+    expect(mapbox.options.zoomOffset).toBe(-1);
+
+    const osm = resolveTileLayerSpec('mapbox/light-v10', '');
+    expect(osm.url).toBe('https://tile.openstreetmap.org/{z}/{x}/{y}.png');
+    expect(osm.options.tileSize).toBe(256);
+    expect(osm.options.zoomOffset).toBe(0);
   });
 });

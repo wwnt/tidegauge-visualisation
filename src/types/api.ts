@@ -73,6 +73,12 @@ export interface Station {
   upstream: boolean;
 }
 
+export interface PublicStation {
+  id: string;
+  name: string;
+  location: StationLocation | null;
+}
+
 export interface StationPayload {
   identifier: string;
   name: string;

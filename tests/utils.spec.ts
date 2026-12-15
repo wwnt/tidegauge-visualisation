@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeUptimeStats,
+  formatCoords,
   formatDateTime,
   formatDuration,
+  normalizeLongitude,
   normalizeStatusIntervals,
   parseLatLng,
 } from '@/utils/format';
@@ -30,6 +32,16 @@ describe('format utilities', () => {
     expect(parseLatLng('')).toBeNull();
     expect(parseLatLng('abc,def')).toBeNull();
     expect(parseLatLng('10.5')).toBeNull();
+  });
+
+  it('formats latitude and longitude with hemisphere labels and wraps 0..360 longitudes', () => {
+    expect(formatCoords(36.972, -25.154)).toBe('36.97° N, 25.15° W');
+    expect(formatCoords(-23.861, -147.661)).toBe('23.86° S, 147.66° W');
+    expect(formatCoords(-23.867778, 212.313194)).toBe('23.87° S, 147.69° W');
+    expect(formatCoords(6.418, 3.41)).toBe('6.42° N, 3.41° E');
+    expect(formatCoords(0, 0)).toBe('0.00° N, 0.00° E');
+    expect(normalizeLongitude(180)).toBe(180);
+    expect(normalizeLongitude(-180)).toBe(-180);
   });
 
   it('computes uptime stats with window clamping and open intervals', () => {
