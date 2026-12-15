@@ -240,7 +240,6 @@ import {
   createStationApi,
   delStationApi,
   isRequestCanceled,
-  listItemsApi,
   listPermissionsApi,
   listStatusIntervalsApi,
   updateStationApi,
@@ -284,7 +283,7 @@ const form = ref({
   identifier: '',
 });
 
-const sensorItems = ref<Item[]>([]);
+const allowedItemNames = ref<Set<string> | null>(null);
 const selectedItemNames = ref<string[]>([]);
 const chartType = ref<'line' | 'waterfall'>('line');
 const liveSeries = ref<Record<string, DataPoint[]>>({});
@@ -310,6 +309,20 @@ const newIcon = L.icon({ iconUrl: './tidegauge-new.png', iconSize: [25, 27] });
 
 const selectedStation = computed<Station | null>(() =>
   selectedStationId.value ? stationStore.stationById.get(selectedStationId.value) ?? null : null,
+);
+
+const sensorItems = computed<Item[]>(() => {
+  if (!selectedStationId.value) return [];
+  const available = (stationStore.itemsByStation.get(selectedStationId.value) ?? []).filter(
+    (it) => it.available,
+  );
+  if (auth.isAdmin) return available;
+  if (!allowedItemNames.value) return [];
+  return available.filter((it) => allowedItemNames.value!.has(it.name));
+});
+
+const sensorItemNamesKey = computed(() =>
+  sensorItems.value.map((it) => it.name).sort().join('\0'),
 );
 
 const displayedItems = computed(() => {
@@ -404,7 +417,7 @@ function startCreateStation(): void {
   loadingIntervals.value = false;
   isCreating.value = true;
   selectedStationId.value = null;
-  sensorItems.value = [];
+  allowedItemNames.value = null;
   selectedItemNames.value = [];
   liveSeries.value = {};
   stationIntervals.value = [];
@@ -492,16 +505,21 @@ async function loadStationItems(stationId: string): Promise<void> {
   itemsController = controller;
   const seq = ++itemsReqSeq;
 
+  if (!auth.isAdmin) {
+    allowedItemNames.value = null;
+  }
+
   try {
-    const allItems = (await listItemsApi(stationId, controller.signal)).filter((it) => it.available);
-    if (seq !== itemsReqSeq) return;
     if (!auth.isAdmin) {
-      const perms = await listPermissionsApi(undefined, controller.signal);
+      const [, perms] = await Promise.all([
+        stationStore.fetchStationItems(stationId, controller.signal),
+        listPermissionsApi(undefined, controller.signal),
+      ]);
       if (seq !== itemsReqSeq) return;
-      const allowed = new Set(perms[stationId] || []);
-      sensorItems.value = allItems.filter((it) => allowed.has(it.name));
+      allowedItemNames.value = new Set(perms[stationId] || []);
     } else {
-      sensorItems.value = allItems;
+      await stationStore.fetchStationItems(stationId, controller.signal);
+      if (seq !== itemsReqSeq) return;
     }
     subscribeLiveData(
       stationId,
@@ -509,7 +527,9 @@ async function loadStationItems(stationId: string): Promise<void> {
     );
   } catch (err) {
     if (isRequestCanceled(err) || seq !== itemsReqSeq) return;
-    sensorItems.value = [];
+    if (!auth.isAdmin) {
+      allowedItemNames.value = new Set();
+    }
   } finally {
     if (itemsController === controller) itemsController = null;
   }
@@ -587,7 +607,7 @@ async function confirmDeleteStation(): Promise<void> {
     notify.toast(t('stationDetail.tips.delSuccess'), 'success');
     unsubscribeLiveData();
     selectedStationId.value = null;
-    sensorItems.value = [];
+    allowedItemNames.value = null;
     selectedItemNames.value = [];
     liveSeries.value = {};
     resetForm();
@@ -664,18 +684,26 @@ function initDataWs(): void {
 }
 
 const unsubStatus = stationStore.onStatusEvent((ev) => {
-  if (ev.station_id !== selectedStationId.value) return;
-  if (ev.item_name) {
-    const idx = sensorItems.value.findIndex((it) => it.name === ev.item_name);
-    if (idx >= 0) {
-      sensorItems.value[idx] = {
-        ...sensorItems.value[idx],
-        status: ev.status,
-        status_changed_at: ev.changed_at,
-      };
-    }
-  } else {
+  if (!ev.item_name && ev.station_id === selectedStationId.value) {
     loadStationIntervals();
+  }
+});
+
+watch(
+  () => stationStore.resyncSeq,
+  () => {
+    if (selectedStationId.value) {
+      loadStationIntervals();
+    }
+  },
+);
+
+watch(sensorItemNamesKey, () => {
+  if (selectedStationId.value && sensorItems.value.length > 0) {
+    subscribeLiveData(
+      selectedStationId.value,
+      sensorItems.value.map((it) => it.name),
+    );
   }
 });
 
@@ -694,7 +722,7 @@ watch(
         removeNewMarker();
         isCreating.value = false;
         selectedStationId.value = null;
-        sensorItems.value = [];
+        allowedItemNames.value = null;
         selectedItemNames.value = [];
         liveSeries.value = {};
         stationIntervals.value = [];

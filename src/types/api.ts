@@ -180,10 +180,9 @@ export interface StatusInterval {
   ended_at?: number;
 }
 
-export interface GlobalWsMessage {
-  type: 'StatusEvent';
-  body: StatusEvent;
-}
+export type GlobalWsMessage =
+  | { type: 'StatusEvent'; body: StatusEvent }
+  | { type: 'Resync' };
 
 export interface DataWsMessage {
   station_id: string;

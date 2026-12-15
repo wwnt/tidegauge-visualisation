@@ -68,7 +68,7 @@ import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import L from 'leaflet';
 import mapConfig, { mapboxTileUrl } from '@/config/map';
-import { isRequestCanceled, listItemsApi } from '@/api/endpoints';
+import { isRequestCanceled } from '@/api/endpoints';
 import { useStationStore } from '@/stores/station';
 import type { Item, Station } from '@/types/api';
 import { parseLatLng, statusColor } from '@/utils/format';
@@ -80,7 +80,6 @@ const stationStore = useStationStore();
 const mapRef = ref<HTMLDivElement | null>(null);
 const selectedStationId = ref<string | null>(null);
 const activeStationId = ref<string | null>(null);
-const activeItems = ref<Item[]>([]);
 const loadingItems = ref(false);
 
 let leafMap: L.Map | null = null;
@@ -109,10 +108,15 @@ const activeStation = computed<Station | null>(() =>
   activeStationId.value ? stationStore.stationById.get(activeStationId.value) ?? null : null,
 );
 
+const activeItems = computed<Item[]>(() =>
+  activeStationId.value ? stationStore.itemsByStation.get(activeStationId.value) ?? [] : [],
+);
+
 function itemChipColor(status: string): string {
   if (status === 'Normal') return 'primary';
   if (status === 'Abnormal') return 'warning';
-  return 'error';
+  if (status === 'Disconnected') return 'error';
+  return 'grey';
 }
 
 function syncMarkers(): void {
@@ -153,14 +157,11 @@ async function selectStation(stationId: string): Promise<void> {
   const seq = ++itemsReqSeq;
 
   activeStationId.value = stationId;
-  loadingItems.value = true;
+  loadingItems.value = activeItems.value.length === 0;
   try {
-    const items = await listItemsApi(stationId, controller.signal);
-    if (seq !== itemsReqSeq) return;
-    activeItems.value = items;
+    await stationStore.fetchStationItems(stationId, controller.signal);
   } catch (err) {
     if (isRequestCanceled(err) || seq !== itemsReqSeq) return;
-    activeItems.value = [];
   } finally {
     if (seq === itemsReqSeq) {
       loadingItems.value = false;
@@ -183,19 +184,6 @@ async function focusStation(stationId: string | null): Promise<void> {
 function openDetail(id: string): void {
   router.push(`/stationDetail/${id}`);
 }
-
-const unsubStatus = stationStore.onStatusEvent((ev) => {
-  if (ev.item_name && ev.station_id === activeStationId.value) {
-    const idx = activeItems.value.findIndex((it) => it.name === ev.item_name);
-    if (idx >= 0) {
-      activeItems.value[idx] = {
-        ...activeItems.value[idx],
-        status: ev.status,
-        status_changed_at: ev.changed_at,
-      };
-    }
-  }
-});
 
 watch(
   () => stationStore.stations,
@@ -224,7 +212,6 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   itemsController?.abort();
   itemsController = null;
-  unsubStatus();
   markerMap.clear();
   leafMap?.remove();
   leafMap = null;

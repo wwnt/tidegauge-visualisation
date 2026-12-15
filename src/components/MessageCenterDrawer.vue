@@ -156,8 +156,21 @@ function matchesFilter(ev: StatusEvent): boolean {
 const unsub = stationStore.onStatusEvent((ev) => {
   if (!props.modelValue) return;
   if (!matchesFilter(ev)) return;
-  if (events.value.some((existing) => existing.seq === ev.seq && existing.seq > 0)) return;
-  events.value = [ev, ...events.value];
+  if (
+    events.value.some(
+      (existing) =>
+        (existing.seq > 0 && existing.seq === ev.seq) ||
+        (existing.station_id === ev.station_id &&
+          existing.item_name === ev.item_name &&
+          existing.changed_at === ev.changed_at &&
+          existing.status === ev.status),
+    )
+  ) {
+    return;
+  }
+  events.value = [...events.value, ev].sort(
+    (a, b) => b.changed_at - a.changed_at || b.seq - a.seq,
+  );
 });
 
 onUnmounted(() => {
@@ -212,6 +225,15 @@ watch(
   (open) => {
     if (open) {
       stationStore.clearUnreadEvents();
+      reload();
+    }
+  },
+);
+
+watch(
+  () => stationStore.resyncSeq,
+  () => {
+    if (props.modelValue) {
       reload();
     }
   },
